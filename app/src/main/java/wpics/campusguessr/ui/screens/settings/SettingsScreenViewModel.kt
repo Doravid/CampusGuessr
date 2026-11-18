@@ -1,4 +1,20 @@
 package wpics.campusguessr.ui.screens.settings
 
-class SettingsScreenViewModel {
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import wpics.campusguessr.data.local.UserPreferences
+import wpics.campusguessr.data.local.UserPreferencesRepo
+
+class SettingsViewModel(private val repo: UserPreferencesRepo) : ViewModel() {
+    val uiState = repo.userPreferencesFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = UserPreferences(false, false, 10)
+    )
+
+    fun setDarkMode(enabled: Boolean) = viewModelScope.launch { repo.updateTheme(enabled) }
+    fun setSmartSubmit(enabled: Boolean) = viewModelScope.launch { repo.updateSmartSubmit(enabled) }
 }
