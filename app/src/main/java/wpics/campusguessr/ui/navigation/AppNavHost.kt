@@ -1,6 +1,7 @@
 package wpics.campusguessr.ui.navigation
 // NavigationSuiteScaffold + NavHost
 
+import android.content.Context
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.runtime.Composable
@@ -8,26 +9,35 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.viewmodel.compose.viewModel
 
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import wpics.campusguessr.data.local.AppDatabase
 
 import wpics.campusguessr.ui.screens.dashboard.DashboardScreen
 import wpics.campusguessr.ui.screens.contextlogic.ContextLogicScreen
 import wpics.campusguessr.ui.screens.privacy.PrivacyScreen
 import wpics.campusguessr.ui.screens.settings.SettingsScreen
 import wpics.campusguessr.ui.screens.history.HistoryScreen
+import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
+import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
 
-@Preview
+//@Preview
 @Composable
-fun AppNavHost() {
+fun AppNavHost(applicationContext: Context) {
 
     val navController = rememberNavController()
 
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = navBackStackEntry?.destination?.route
+
+    val db = AppDatabase.getInstance(applicationContext)
+    val historyFactory = HistoryViewModelFactory(db.guessHistoryDao())
+
+    val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory)
 
     NavigationSuiteScaffold(
         navigationSuiteItems = {
@@ -90,7 +100,8 @@ fun AppNavHost() {
             }
 
             composable(Destinations.HISTORY) {
-                HistoryScreen()
+
+                HistoryScreen(viewModel = historyViewModel)
             }
         }
     }

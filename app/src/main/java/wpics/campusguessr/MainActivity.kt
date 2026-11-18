@@ -1,9 +1,11 @@
 package wpics.campusguessr
 
 import android.os.Bundle
+import android.widget.ImageView
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -19,9 +21,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import wpics.campusguessr.config.GameConfig
 import wpics.campusguessr.data.repository.CampusSpotRepository
+import wpics.campusguessr.ui.navigation.AppNavHost
 import wpics.campusguessr.ui.theme.CampusGuessrTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,41 +40,44 @@ class MainActivity : ComponentActivity() {
             var currentRoundSpots by remember { mutableStateOf(spotRepo.getRandomRoundSpots()) }
 
             CampusGuessrTheme(isDarkTheme = false) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Spacer(modifier = Modifier.height(24.dp))
-                        Text(
-                            text = "CG-5 Dataset & Scoring Test",
-                            style = MaterialTheme.typography.headlineSmall
-                        )
+                AppNavHost(applicationContext)
 
-                        Button(onClick = { currentRoundSpots = spotRepo.getRandomRoundSpots() }) {
-                            Text("Draw ${GameConfig.ROUNDS_PER_GAME} Random Spots")
-                        }
 
-                        currentRoundSpots.forEachIndexed { index, spot ->
-                            Text("Round ${index + 1}: ${spot.name} (${spot.targetLat}, ${spot.targetLng})")
-                        }
-
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Text(
-                            text = "Exponential Score Curve",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-
-                        testDistances.forEach { dist ->
-                            Text("${dist}m away -> ${GameConfig.calculateScore(dist)} pts")
-                        }
-                    }
-                }
+//                Surface(
+//                    modifier = Modifier.fillMaxSize(),
+//                    color = MaterialTheme.colorScheme.background
+//                ) {
+//                    Column(
+//                        modifier = Modifier
+//                            .fillMaxSize()
+//                            .padding(24.dp),
+//                        verticalArrangement = Arrangement.spacedBy(10.dp)
+//                    ) {
+//                        Spacer(modifier = Modifier.height(24.dp))
+//                        Text(
+//                            text = "CG-5 Dataset & Scoring Test",
+//                            style = MaterialTheme.typography.headlineSmall
+//                        )
+//
+//                        Button(onClick = { currentRoundSpots = spotRepo.getRandomRoundSpots() }) {
+//                            Text("Draw ${GameConfig.ROUNDS_PER_GAME} Random Spots")
+//                        }
+//
+//                        currentRoundSpots.forEachIndexed { index, spot ->
+//                            Text("Round ${index + 1}: ${spot.name} (${spot.targetLat}, ${spot.targetLng})")
+//                        }
+//
+//                        Spacer(modifier = Modifier.height(16.dp))
+//                        Text(
+//                            text = "Exponential Score Curve",
+//                            style = MaterialTheme.typography.titleMedium
+//                        )
+//
+//                        testDistances.forEach { dist ->
+//                            Text("${dist}m away -> ${GameConfig.calculateScore(dist)} pts")
+//                        }
+//                    }
+//                }
             }
         }
     }
