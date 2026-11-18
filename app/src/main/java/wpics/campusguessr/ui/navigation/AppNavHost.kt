@@ -17,14 +17,17 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import wpics.campusguessr.data.local.AppDatabase
 
-import wpics.campusguessr.ui.screens.dashboard.DashboardScreen
 import wpics.campusguessr.ui.screens.contextlogic.ContextLogicScreen
+import wpics.campusguessr.ui.screens.dashboard.DashboardScreen
+import wpics.campusguessr.ui.screens.dashboard.DashboardViewModel
 import wpics.campusguessr.ui.screens.privacy.PrivacyScreen
 import wpics.campusguessr.ui.screens.settings.SettingsScreen
 import wpics.campusguessr.ui.screens.history.HistoryScreen
 import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
 import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
-
+import androidx.compose.runtime.remember
+import wpics.campusguessr.sensor.MotionSensing
+import wpics.campusguessr.ui.screens.dashboard.DashboardViewModelFactory
 //@Preview
 @Composable
 fun AppNavHost(applicationContext: Context) {
@@ -39,6 +42,15 @@ fun AppNavHost(applicationContext: Context) {
 
     val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory)
 
+    val dashBoardfactory = remember(applicationContext) {
+        DashboardViewModelFactory(
+            MotionSensing(applicationContext)
+        )
+    }
+
+    val dashboardViewModel: DashboardViewModel = viewModel(
+        factory = dashBoardfactory
+    )
     NavigationSuiteScaffold(
         navigationSuiteItems = {
 
@@ -84,7 +96,7 @@ fun AppNavHost(applicationContext: Context) {
         ) {
 
             composable(Destinations.DASHBOARD) {
-                DashboardScreen()
+                DashboardScreen(viewModel = dashboardViewModel)
             }
 
             composable(Destinations.CONTEXT_LOGIC) {
