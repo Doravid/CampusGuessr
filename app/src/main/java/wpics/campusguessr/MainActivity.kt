@@ -13,7 +13,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
+import wpics.campusguessr.data.local.AppDatabase
 import wpics.campusguessr.data.local.UserPreferencesRepo
+import wpics.campusguessr.ui.screens.history.HistoryScreen
+import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
+import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
 import wpics.campusguessr.ui.screens.settings.SettingsViewModel
 import wpics.campusguessr.ui.theme.CampusGuessrTheme
 
@@ -21,6 +25,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        val db = AppDatabase.getInstance(applicationContext)
+        val historyFactory = HistoryViewModelFactory(db.guessHistoryDao())
 
         val repo = UserPreferencesRepo(applicationContext)
 
@@ -34,12 +40,15 @@ class MainActivity : ComponentActivity() {
         setContent {
             val viewModel: SettingsViewModel = viewModel(factory = factory)
             val prefs by viewModel.uiState.collectAsState()
+            val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory);
+
 
             CampusGuessrTheme(isDarkTheme = prefs.isDarkMode) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
                     color = MaterialTheme.colorScheme.background
                 ) {
+
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -78,6 +87,7 @@ class MainActivity : ComponentActivity() {
                                 onCheckedChange = { viewModel.setSmartSubmit(it) }
                             )
                         }
+                        HistoryScreen(viewModel = historyViewModel)
                     }
                 }
             }

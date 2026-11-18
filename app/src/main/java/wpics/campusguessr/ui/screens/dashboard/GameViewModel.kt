@@ -1,4 +1,4 @@
-package wpics.campusguessr.ui.screens.dashboard;
+package wpics.campusguessr.ui.screens.dashboard
 
-public class GameViewModel {
+class GameViewModel {
 }
