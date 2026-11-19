@@ -41,43 +41,6 @@ class MainActivity : ComponentActivity() {
 
             CampusGuessrTheme(isDarkTheme = false) {
                 AppNavHost(applicationContext)
-
-
-//                Surface(
-//                    modifier = Modifier.fillMaxSize(),
-//                    color = MaterialTheme.colorScheme.background
-//                ) {
-//                    Column(
-//                        modifier = Modifier
-//                            .fillMaxSize()
-//                            .padding(24.dp),
-//                        verticalArrangement = Arrangement.spacedBy(10.dp)
-//                    ) {
-//                        Spacer(modifier = Modifier.height(24.dp))
-//                        Text(
-//                            text = "CG-5 Dataset & Scoring Test",
-//                            style = MaterialTheme.typography.headlineSmall
-//                        )
-//
-//                        Button(onClick = { currentRoundSpots = spotRepo.getRandomRoundSpots() }) {
-//                            Text("Draw ${GameConfig.ROUNDS_PER_GAME} Random Spots")
-//                        }
-//
-//                        currentRoundSpots.forEachIndexed { index, spot ->
-//                            Text("Round ${index + 1}: ${spot.name} (${spot.targetLat}, ${spot.targetLng})")
-//                        }
-//
-//                        Spacer(modifier = Modifier.height(16.dp))
-//                        Text(
-//                            text = "Exponential Score Curve",
-//                            style = MaterialTheme.typography.titleMedium
-//                        )
-//
-//                        testDistances.forEach { dist ->
-//                            Text("${dist}m away -> ${GameConfig.calculateScore(dist)} pts")
-//                        }
-//                    }
-//                }
             }
         }
     }

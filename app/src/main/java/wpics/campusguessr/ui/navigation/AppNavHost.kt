@@ -26,6 +26,7 @@ import wpics.campusguessr.ui.screens.history.HistoryScreen
 import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
 import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
 import androidx.compose.runtime.remember
+import wpics.campusguessr.sensor.LocationClient
 import wpics.campusguessr.sensor.MotionSensing
 import wpics.campusguessr.ui.screens.dashboard.DashboardViewModelFactory
 //@Preview
@@ -42,9 +43,15 @@ fun AppNavHost(applicationContext: Context) {
 
     val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory)
 
+//    val dashBoardfactory = remember(applicationContext) {
+//        DashboardViewModelFactory(
+//            MotionSensing(applicationContext)
+//        )
+//    }
     val dashBoardfactory = remember(applicationContext) {
         DashboardViewModelFactory(
-            MotionSensing(applicationContext)
+            MotionSensing(applicationContext),
+            LocationClient(applicationContext)
         )
     }
 
