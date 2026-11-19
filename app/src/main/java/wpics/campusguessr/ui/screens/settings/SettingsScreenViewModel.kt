@@ -1,6 +1,7 @@
 package wpics.campusguessr.ui.screens.settings
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -17,4 +18,11 @@ class SettingsViewModel(private val repo: UserPreferencesRepo) : ViewModel() {
 
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { repo.updateTheme(enabled) }
     fun setSmartSubmit(enabled: Boolean) = viewModelScope.launch { repo.updateSmartSubmit(enabled) }
+}
+
+class SettingsViewModelFactory(private val repo: UserPreferencesRepo) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        return SettingsViewModel(repo) as T
+    }
 }

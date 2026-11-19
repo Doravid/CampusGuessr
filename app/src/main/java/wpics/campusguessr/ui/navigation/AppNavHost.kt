@@ -26,12 +26,16 @@ import wpics.campusguessr.ui.screens.history.HistoryScreen
 import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
 import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
 import androidx.compose.runtime.remember
+import wpics.campusguessr.data.local.UserPreferencesRepo
 import wpics.campusguessr.sensor.LocationClient
 import wpics.campusguessr.sensor.MotionSensing
 import wpics.campusguessr.ui.screens.dashboard.DashboardViewModelFactory
+import wpics.campusguessr.ui.screens.settings.SettingsViewModel
+import wpics.campusguessr.ui.screens.settings.SettingsViewModelFactory
+
 //@Preview
 @Composable
-fun AppNavHost(applicationContext: Context) {
+fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel) {
 
     val navController = rememberNavController()
 
@@ -43,11 +47,11 @@ fun AppNavHost(applicationContext: Context) {
 
     val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory)
 
-//    val dashBoardfactory = remember(applicationContext) {
-//        DashboardViewModelFactory(
-//            MotionSensing(applicationContext)
-//        )
-//    }
+    val settingsFactory = remember(applicationContext) {
+        SettingsViewModelFactory(UserPreferencesRepo(applicationContext))
+    }
+    val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
+
     val dashBoardfactory = remember(applicationContext) {
         DashboardViewModelFactory(
             MotionSensing(applicationContext),
@@ -115,7 +119,7 @@ fun AppNavHost(applicationContext: Context) {
             }
 
             composable(Destinations.SETTINGS) {
-                SettingsScreen()
+                SettingsScreen(viewModel = settingsViewModel)
             }
 
             composable(Destinations.HISTORY) {

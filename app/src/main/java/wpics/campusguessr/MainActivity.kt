@@ -16,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,9 +24,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import wpics.campusguessr.config.GameConfig
+import wpics.campusguessr.data.local.UserPreferencesRepo
 import wpics.campusguessr.data.repository.CampusSpotRepository
 import wpics.campusguessr.ui.navigation.AppNavHost
+import wpics.campusguessr.ui.screens.settings.SettingsViewModel
+import wpics.campusguessr.ui.screens.settings.SettingsViewModelFactory
 import wpics.campusguessr.ui.theme.CampusGuessrTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,11 +41,14 @@ class MainActivity : ComponentActivity() {
         val spotRepo = CampusSpotRepository()
         val testDistances = listOf(5.0, 15.0, 65.0, 185.0, 400.0)
 
-        setContent {
-            var currentRoundSpots by remember { mutableStateOf(spotRepo.getRandomRoundSpots()) }
+        val settingsFactory = SettingsViewModelFactory(UserPreferencesRepo(applicationContext))
 
-            CampusGuessrTheme(isDarkTheme = false) {
-                AppNavHost(applicationContext)
+        setContent {
+            val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
+            val prefs by settingsViewModel.uiState.collectAsState()
+
+            CampusGuessrTheme(isDarkTheme = prefs.isDarkMode) {
+                AppNavHost(applicationContext, settingsViewModel)
             }
         }
     }
