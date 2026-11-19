@@ -10,7 +10,12 @@ fun DashboardScreen(
     viewModel: DashboardViewModel
 ) {
     val motionState by viewModel.motionState.collectAsState()
-
+    DisposableEffect(Unit) {
+        viewModel.startSensors()
+        onDispose {
+            viewModel.stopSensors()
+        }
+    }
     Column(
         modifier = Modifier.fillMaxSize()
     ) {
