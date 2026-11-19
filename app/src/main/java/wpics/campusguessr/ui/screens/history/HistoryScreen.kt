@@ -17,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -49,27 +48,26 @@ fun HistoryScreen(
             .fillMaxSize()
             .padding(16.dp)
     ) {
-        Text(
-            text = "Guess History",
-            style = MaterialTheme.typography.headlineMedium
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Button(
-                onClick = { viewModel.addTestEntry(vehicleFlagged = false) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Add Normal")
+            Column {
+                Text(
+                    text = "Guess History",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${history.size} recorded entries",
+                    style = MaterialTheme.typography.bodySmall
+                )
             }
-            OutlinedButton(
-                onClick = { viewModel.addTestEntry(vehicleFlagged = true) },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Add Vehicle")
+            if (history.isNotEmpty()) {
+                OutlinedButton(onClick = { viewModel.clearHistory() }) {
+                    Text("Clear All")
+                }
             }
         }
 
@@ -81,7 +79,7 @@ fun HistoryScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "No guesses recorded yet.",
+                    text = "No guesses recorded yet. Complete a round on the Dashboard to log results.",
                     style = MaterialTheme.typography.bodyLarge
                 )
             }

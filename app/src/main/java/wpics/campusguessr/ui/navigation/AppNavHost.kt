@@ -8,7 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.viewmodel.compose.viewModel
 
 import androidx.navigation.compose.NavHost
@@ -27,14 +26,20 @@ import wpics.campusguessr.ui.screens.history.HistoryScreenViewModel
 import wpics.campusguessr.ui.screens.history.HistoryViewModelFactory
 import androidx.compose.runtime.remember
 import wpics.campusguessr.data.local.UserPreferencesRepo
+import wpics.campusguessr.data.repository.CampusSpotRepository
 import wpics.campusguessr.sensor.LocationClient
 import wpics.campusguessr.sensor.MotionSensing
 import wpics.campusguessr.ui.screens.dashboard.DashboardViewModelFactory
 import wpics.campusguessr.ui.screens.settings.SettingsViewModel
 import wpics.campusguessr.ui.screens.settings.SettingsViewModelFactory
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.TopAppBar
 
 //@Preview
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel) {
 
     val navController = rememberNavController()
@@ -52,15 +57,18 @@ fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel
     }
     val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
 
-    val dashBoardfactory = remember(applicationContext) {
+    val dashBoardFactory = remember(applicationContext) {
         DashboardViewModelFactory(
             MotionSensing(applicationContext),
-            LocationClient(applicationContext)
+            LocationClient(applicationContext),
+            CampusSpotRepository(),
+            db.guessHistoryDao(),
+            UserPreferencesRepo(applicationContext)
         )
     }
 
     val dashboardViewModel: DashboardViewModel = viewModel(
-        factory = dashBoardfactory
+        factory = dashBoardFactory
     )
     NavigationSuiteScaffold(
         navigationSuiteItems = {
@@ -100,11 +108,20 @@ fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel
         }
     ) {
 
-        NavHost(
-            navController = navController,
-            startDestination = Destinations.DASHBOARD,
-            modifier = Modifier.fillMaxSize()
-        ) {
+        Scaffold(
+            topBar = {
+                TopAppBar(
+                    title = { Text(currentDestination ?: "CampusGuessr") }
+                )
+            }
+        ) { innerPadding ->
+            NavHost(
+                navController = navController,
+                startDestination = Destinations.DASHBOARD,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
 
             composable(Destinations.DASHBOARD) {
                 DashboardScreen(viewModel = dashboardViewModel)
@@ -125,6 +142,7 @@ fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel
             composable(Destinations.HISTORY) {
 
                 HistoryScreen(viewModel = historyViewModel)
+            }
             }
         }
     }

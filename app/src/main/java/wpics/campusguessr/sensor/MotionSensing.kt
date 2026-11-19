@@ -61,7 +61,7 @@ class MotionSensing(context: Context) : SensorEventListener {
     private var filteredAzimuth: Float? = null
 
     // Stillness detection
-    private val stillnessThreshold = 0.35f
+    private val stillnessThreshold = 0.65f
     private val stillnessDurationRequired = 10f
     private var stillnessStartTime = 0L
 

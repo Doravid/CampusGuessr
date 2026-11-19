@@ -1,26 +1,159 @@
 package wpics.campusguessr.ui.screens.dashboard
 
+import android.Manifest
+import android.app.Activity
+import android.content.Intent
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import wpics.campusguessr.config.GameConfig
+import wpics.campusguessr.data.local.SubmissionType
+import wpics.campusguessr.sensor.CampusTrackingService
+import wpics.campusguessr.sensor.MotionState
+import java.util.Locale
 
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel
 ) {
     val motionState by viewModel.motionState.collectAsState()
+    val locationState by viewModel.locationState.collectAsState()
+    val gameState by viewModel.gameState.collectAsState()
+    val prefs by viewModel.userPreferences.collectAsState()
+
+    val context = LocalContext.current
+    val activity = context as? Activity
+    var repromptCount by remember { mutableIntStateOf(0) }
+    var notificationsDenied by remember { mutableStateOf(false) }
+    var showNotifWarningDialog by remember { mutableStateOf(false) }
+    var showFullScreenImage by remember { mutableStateOf(false) }
+
+    val hasNotificationPermission: () -> Boolean = {
+        ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.POST_NOTIFICATIONS
+        ) == PackageManager.PERMISSION_GRANTED
+    }
+
+    val startServiceForRound: (Int) -> Unit = { roundNum ->
+        if (hasNotificationPermission()) {
+            val intent = Intent(context, CampusTrackingService::class.java).apply {
+                action = CampusTrackingService.ACTION_START
+                putExtra(CampusTrackingService.EXTRA_ROUND_TEXT, "Round $roundNum / ${GameConfig.ROUNDS_PER_GAME}")
+            }
+            ContextCompat.startForegroundService(context, intent)
+        }
+    }
+
+    val stopService: () -> Unit = {
+        val intent = Intent(context, CampusTrackingService::class.java).apply {
+            action = CampusTrackingService.ACTION_STOP
+        }
+        context.startService(intent)
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+                viewModel.hasFineLocationPermission()
+        val notifGranted = permissions[Manifest.permission.POST_NOTIFICATIONS] == true ||
+                hasNotificationPermission()
+
+        if (fineGranted) {
+            if (!notifGranted) {
+                notificationsDenied = true
+                showNotifWarningDialog = true
+            } else {
+                notificationsDenied = false
+            }
+            viewModel.startNewGame()
+            if (notifGranted) {
+                startServiceForRound(1)
+            }
+        } else if (
+            activity != null &&
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            )
+        ) {
+            repromptCount++
+        }
+    }
+
+    LaunchedEffect(repromptCount) {
+        if (repromptCount > 0) {
+            permissionLauncher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                    Manifest.permission.POST_NOTIFICATIONS
+                )
+            )
+        }
+    }
 
     DisposableEffect(Unit) {
         viewModel.startSensors()
@@ -29,41 +162,536 @@ fun DashboardScreen(
         }
     }
 
+    if (showNotifWarningDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotifWarningDialog = false },
+            title = { Text("Background Tracking Disabled") },
+            text = {
+                Text(
+                    "Notifications were denied. CampusGuessr cannot run background location or stillness tracking while your screen is locked, and should not be used in this state."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotifWarningDialog = false }) {
+                    Text("I Understand")
+                }
+            }
+        )
+    }
+
+    val activeSpot = gameState.currentSpot
+    if (showFullScreenImage && activeSpot != null) {
+        FullScreenImageDialog(
+            imageResId = activeSpot.imageResId,
+            onDismiss = { showFullScreenImage = false }
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Photo pan: ${motionState.panOffset}")
-
-        Text("Compass: ${motionState.azimuth}°")
-
-        Text(
-            "Direction to target: ${
-                motionState.relativeDirection ?: "Unknown"
-            }"
-        )
-
-        Text(
-            "Acceleration: ${
-                motionState.accelerationMagnitude
-            } m/s²"
-        )
-
-        Text(
-            "Stillness: ${
-                motionState.stillDurationSeconds.toInt()
-            } / 10 seconds"
-        )
-
-        if (motionState.isStillFor10Seconds) {
-            Text("Ready for automatic submission!")
+        if (notificationsDenied) {
+            NotificationWarningBanner(modifier = Modifier.padding(horizontal = 16.dp))
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        when (gameState.phase) {
+            GamePhase.IDLE -> {
+                IdleStartCard(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onStartClick = {
+                        val fineOk = viewModel.hasFineLocationPermission()
+                        val notifOk = hasNotificationPermission()
+                        if (fineOk && (notifOk || notificationsDenied)) {
+                            if (!notifOk) {
+                                showNotifWarningDialog = true
+                            }
+                            viewModel.startNewGame()
+                            if (notifOk) {
+                                startServiceForRound(1)
+                            }
+                        } else {
+                            permissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION,
+                                    Manifest.permission.POST_NOTIFICATIONS
+                                )
+                            )
+                        }
+                    }
+                )
+            }
 
-        LocationSection(viewModel = viewModel)
+            GamePhase.PLAYING -> {
+                if (activeSpot != null) {
+                    var panX by remember(activeSpot.id) { mutableFloatStateOf(0f) }
+                    var panY by remember(activeSpot.id) { mutableFloatStateOf(0f) }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Round ${gameState.currentRoundIndex + 1} / ${gameState.spots.size}",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Score: ${gameState.totalScore}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    PannableSpotImage(
+                        imageResId = activeSpot.imageResId,
+                        panX = panX,
+                        panY = panY,
+                        onDrag = { dx, dy, width, height ->
+                            if (width > 0f && height > 0f) {
+                                panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
+                                panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
+                            }
+                        },
+                        onFullScreenClick = { showFullScreenImage = true },
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                panX = 0f
+                                panY = 0f
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Center Photo")
+                        }
+
+                        if (prefs.isSmartSubmitEnabled) {
+                            SmartAutoSubmitCard(motionState = motionState)
+                        }
+
+                        LocationAccuracyCard(locationState = locationState)
+
+                        val hasFix = locationState.latitude != null && locationState.longitude != null
+                        Button(
+                            onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
+                            enabled = hasFix,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(if (hasFix) "Submit Guess" else "Waiting for GPS Fix...")
+                        }
+                    }
+                }
+            }
+
+            GamePhase.ROUND_RESULT -> {
+                val lastRound = gameState.completedRounds.lastOrNull()
+                if (lastRound != null) {
+                    val isFinalRound = gameState.currentRoundIndex + 1 >= gameState.spots.size
+                    RoundResultCard(
+                        summary = lastRound,
+                        isFinalRound = isFinalRound,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                        onNextClick = {
+                            if (isFinalRound) {
+                                stopService()
+                                viewModel.stopLocationTracking()
+                            } else {
+                                startServiceForRound(gameState.currentRoundIndex + 2)
+                            }
+                            viewModel.advanceRound()
+                        }
+                    )
+                }
+            }
+
+            GamePhase.GAME_SUMMARY -> {
+                GameSummaryCard(
+                    gameState = gameState,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    onPlayAgainClick = {
+                        viewModel.startNewGame()
+                        startServiceForRound(1)
+                    }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotificationWarningBanner(modifier: Modifier = Modifier) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.Warning,
+                contentDescription = "Notifications disabled",
+                tint = MaterialTheme.colorScheme.error
+            )
+            Text(
+                text = "Notifications disabled: background tracking will not work and the app should not be used in this state.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onErrorContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun IdleStartCard(
+    onStartClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "CampusGuessr",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "Find ${GameConfig.ROUNDS_PER_GAME} WPI campus locations on foot. Drag the photo to inspect the scene, walk to the spot, and submit your guess.",
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "Full ${GameConfig.MAX_SCORE} pts within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m. Walking speed only.",
+                style = MaterialTheme.typography.bodySmall
+            )
+            Button(
+                onClick = onStartClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Start ${GameConfig.ROUNDS_PER_GAME}-Round Game")
+            }
+        }
+    }
+}
+
+@Composable
+private fun PannableSpotImage(
+    imageResId: Int,
+    panX: Float,
+    panY: Float,
+    onDrag: (Float, Float, Float, Float) -> Unit,
+    onFullScreenClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var boxWidth by remember { mutableFloatStateOf(1f) }
+    var boxHeight by remember { mutableFloatStateOf(1f) }
+    val scaleFactor = 1.6f
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(300.dp)
+            .clip(MaterialTheme.shapes.small)
+            .onSizeChanged {
+                boxWidth = it.width.toFloat().coerceAtLeast(1f)
+                boxHeight = it.height.toFloat().coerceAtLeast(1f)
+            }
+            .pointerInput(Unit) {
+                detectDragGestures { change, dragAmount ->
+                    change.consume()
+                    onDrag(dragAmount.x, dragAmount.y, boxWidth, boxHeight)
+                }
+            }
+    ) {
+        val maxShiftX = (boxWidth * (scaleFactor - 1f)) / 2f
+        val maxShiftY = (boxHeight * (scaleFactor - 1f)) / 2f
+        Image(
+            painter = painterResource(id = imageResId),
+            contentDescription = "Campus target photo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = scaleFactor
+                    scaleY = scaleFactor
+                    translationX = panX * maxShiftX
+                    translationY = panY * maxShiftY
+                }
+        )
+
+        FilledTonalButton(
+            onClick = onFullScreenClick,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+        ) {
+            Text("Full Screen")
+        }
+    }
+}
+
+@Composable
+private fun FullScreenImageDialog(
+    imageResId: Int,
+    onDismiss: () -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+        ) {
+            val isPortrait = maxHeight > maxWidth
+            val imageModifier = if (isPortrait) {
+                Modifier
+                    .align(Alignment.Center)
+                    .requiredSize(width = maxHeight, height = maxWidth)
+                    .rotate(90f)
+            } else {
+                Modifier.fillMaxSize()
+            }
+
+            Image(
+                painter = painterResource(id = imageResId),
+                contentDescription = "Full screen campus photo",
+                contentScale = ContentScale.Fit,
+                modifier = imageModifier
+            )
+
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .statusBarsPadding()
+                    .padding(16.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close full screen",
+                    tint = Color.White,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SmartAutoSubmitCard(motionState: MotionState) {
+    val progress = (motionState.stillDurationSeconds / 10f).coerceIn(0f, 1f)
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Smart Auto-Submit",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "${motionState.stillDurationSeconds.toInt().coerceAtMost(10)} / 10s",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = if (motionState.isStationary) "Hold still to submit automatically" else "Walk to target and stop for 10s",
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+@Composable
+private fun LocationAccuracyCard(locationState: LocationUiState) {
+    val accuracy = locationState.accuracyMeters
+    val (label, color) = when {
+        accuracy == null -> "Acquiring..." to MaterialTheme.colorScheme.onSurfaceVariant
+        accuracy < 15f -> "Good" to Color(0xFF2E7D32)
+        accuracy <= 25f -> "Okay" to Color(0xFFED6C02)
+        else -> "Poor" to MaterialTheme.colorScheme.error
+    }
+
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Location Accuracy",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = if (accuracy != null) {
+                        String.format(Locale.US, "%s (%.1f m)", label, accuracy)
+                    } else {
+                        label
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = color
+                )
+            }
+
+            if (locationState.vehicleDetectedFlag) {
+                Surface(
+                    shape = MaterialTheme.shapes.small,
+                    color = MaterialTheme.colorScheme.error
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Warning,
+                            contentDescription = "Vehicle flagged",
+                            tint = MaterialTheme.colorScheme.onError,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = "VEHICLE SPEED DETECTED (>7.5 m/s)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onError
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoundResultCard(
+    summary: RoundSummary,
+    isFinalRound: Boolean,
+    onNextClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Round ${summary.roundNumber} Complete",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = summary.spot.name,
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                text = "${summary.score} / ${GameConfig.MAX_SCORE} pts",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = String.format(Locale.US, "Distance: %.1f meters away", summary.distanceMeters),
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Text(
+                text = "Submission: ${summary.submissionType.name}",
+                style = MaterialTheme.typography.bodySmall
+            )
+            if (summary.vehicleFlagged) {
+                Text(
+                    text = "Flagged: Vehicle speed exceeded 7.5 m/s during this round.",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Spacer(modifier = Modifier.height(4.dp))
+            Button(
+                onClick = onNextClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(if (isFinalRound) "View Final Summary" else "Next Round")
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameSummaryCard(
+    gameState: GameUiState,
+    onPlayAgainClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Game Complete",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = "${gameState.totalScore} / ${gameState.maxPossibleScore} pts",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Bold
+            )
+
+            gameState.completedRounds.forEach { round ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "${round.roundNumber}. ${round.spot.name}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    Text(
+                        text = String.format(Locale.US, "%d pts (%.0fm)", round.score, round.distanceMeters),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+
+            Button(
+                onClick = onPlayAgainClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Play Again")
+            }
+        }
     }
 }
