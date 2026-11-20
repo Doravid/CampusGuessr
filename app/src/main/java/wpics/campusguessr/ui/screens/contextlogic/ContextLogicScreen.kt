@@ -40,8 +40,8 @@ fun ContextLogicScreen(modifier: Modifier = Modifier) {
         )
 
         LogicSectionCard(
-            title = "2. Vehicle Speed Anti-Cheat",
-            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds. If instantaneous speed exceeds 7.5 m/s (~16.8 mph) during an active round, a vehicleDetectedFlag latches to true for that round and is recorded in Room."
+            title = "2. User Speed / Vehicle Detection",
+            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds. If instantaneous speed exceeds 7.5 m/s during a round, a flag is attached to that round and is recorded in the database."
         )
 
         LogicSectionCard(
@@ -51,12 +51,12 @@ fun ContextLogicScreen(modifier: Modifier = Modifier) {
 
         LogicSectionCard(
             title = "4. Exponential Scoring Curve",
-            body = "Guesses within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m receive the full ${GameConfig.MAX_SCORE} points. Beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m, score decays by 5000 * e^(-0.014 * (distance - 15)), approaching 0 points around 400m."
+            body = "Guesses within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m receive the full ${GameConfig.MAX_SCORE} points. Beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m, score decreases exponentially."
         )
 
         LogicSectionCard(
             title = "5. Foreground Service Lifecycle",
-            body = "CampusTrackingService runs with foregroundServiceType=\"location\" so GPS and linear acceleration remain active while the user walks with the screen locked. A persistent notification displays the active round and live stillness countdown."
+            body = "CampusTrackingService runs with foregroundServiceType=\"location\" so GPS and acceleration are measured while the user walks even when the screen is locked. A persistent notification displays the active round and the stopped moving countdown."
         )
     }
 }
