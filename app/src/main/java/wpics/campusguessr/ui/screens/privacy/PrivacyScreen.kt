@@ -35,23 +35,18 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
         )
 
         PrivacyCard(
-            title = "ACCESS_FINE_LOCATION & ACCESS_COARSE_LOCATION",
+            title = "Precise Location",
             body = "Required to measure walking distance to the target campus landmark and detect vehicle speeds above 7.5 m/s. Raw latitude and longitude are kept in memory during a round and never stored in history or transmitted off-device."
         )
 
         PrivacyCard(
-            title = "FOREGROUND_SERVICE & FOREGROUND_SERVICE_LOCATION",
-            body = "Used only during an active game or manual test session so GPS and stillness detection continue while the screen is locked. The service stops automatically when a 3-round game ends or when you tap Stop Service in Settings."
-        )
-
-        PrivacyCard(
-            title = "POST_NOTIFICATIONS",
-            body = "Required on Android 13+ to show the ongoing foreground tracking notification. This ensures background location sensing is always visible and transparent."
+            title = "Post Notifications",
+            body = "Required to show the ongoing foreground tracking notification. This ensures background location sensing is always visible and transparent."
         )
 
         PrivacyCard(
             title = "On-Device Storage Only",
-            body = "Guess history (spot name, distance, score, submission type, vehicle flag, timestamp) is saved locally in a private Room SQLite database. Theme and auto-submit toggles are stored in Preferences DataStore. You can clear all history at any time from the History tab."
+            body = "Guess history (spot name, distance, score, submission type, vehicle flag, timestamp) is saved locally in a private database, you can view the saved data any time in the History screen. \nTheme and auto-submit toggles are stored in Preferences DataStore. You can clear all history at any time from the History tab."
         )
     }
 }
