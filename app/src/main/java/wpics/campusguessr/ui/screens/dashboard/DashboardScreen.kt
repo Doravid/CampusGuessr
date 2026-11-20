@@ -282,7 +282,7 @@ fun DashboardScreen(
                             SmartAutoSubmitCard(motionState = motionState)
                         }
 
-                        LocationAccuracyCard(locationState = locationState)
+                        LocationAccuracyCard(locationState = locationState, motionState = motionState)
 
                         val hasFix = locationState.latitude != null && locationState.longitude != null
                         Button(
@@ -529,7 +529,10 @@ private fun SmartAutoSubmitCard(motionState: MotionState) {
 }
 
 @Composable
-private fun LocationAccuracyCard(locationState: LocationUiState) {
+private fun LocationAccuracyCard(
+    locationState: LocationUiState,
+    motionState: MotionState
+) {
     val accuracy = locationState.accuracyMeters
     val (label, color) = when {
         accuracy == null -> "Acquiring..." to MaterialTheme.colorScheme.onSurfaceVariant
@@ -564,6 +567,16 @@ private fun LocationAccuracyCard(locationState: LocationUiState) {
                     color = color
                 )
             }
+            Text(
+                text = String.format(
+                    Locale.US,
+                    "Speed: %.2f m/s | Accel: %.2f m/s² | Heading: %.0f°",
+                    locationState.speedMps,
+                    motionState.accelerationMagnitude,
+                    motionState.azimuth
+                ),
+                style = MaterialTheme.typography.bodySmall
+            )
 
             if (locationState.vehicleDetectedFlag) {
                 Surface(

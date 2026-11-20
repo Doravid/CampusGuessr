@@ -52,10 +52,6 @@ fun AppNavHost(applicationContext: Context, settingsViewModel: SettingsViewModel
 
     val historyViewModel: HistoryScreenViewModel = viewModel(factory = historyFactory)
 
-    val settingsFactory = remember(applicationContext) {
-        SettingsViewModelFactory(UserPreferencesRepo(applicationContext))
-    }
-    val settingsViewModel: SettingsViewModel = viewModel(factory = settingsFactory)
 
     val dashBoardFactory = remember(applicationContext) {
         DashboardViewModelFactory(

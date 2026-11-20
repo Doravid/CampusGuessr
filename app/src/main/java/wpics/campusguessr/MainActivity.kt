@@ -38,9 +38,6 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val spotRepo = CampusSpotRepository()
-        val testDistances = listOf(5.0, 15.0, 65.0, 185.0, 400.0)
-
         val settingsFactory = SettingsViewModelFactory(UserPreferencesRepo(applicationContext))
 
         setContent {
