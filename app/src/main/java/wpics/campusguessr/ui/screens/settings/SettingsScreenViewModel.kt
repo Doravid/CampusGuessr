@@ -17,6 +17,11 @@ class SettingsViewModel(private val repo: UserPreferencesRepo) : ViewModel() {
     )
 
     fun setDarkMode(enabled: Boolean) = viewModelScope.launch { repo.updateTheme(enabled) }
+    fun setStillnessThreshold(seconds: Int) {
+        viewModelScope.launch {
+            repo.updateStillnessThreshold(seconds)
+        }
+    }
     fun setSmartSubmit(enabled: Boolean) = viewModelScope.launch { repo.updateSmartSubmit(enabled) }
 }
 

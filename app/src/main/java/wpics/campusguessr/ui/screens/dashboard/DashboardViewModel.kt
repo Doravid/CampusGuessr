@@ -117,7 +117,7 @@ class DashboardViewModel(
                 if (
                     game.phase == GamePhase.PLAYING &&
                     prefs.isSmartSubmitEnabled &&
-                    motion.isStillFor10Seconds &&
+                    motion.stillDurationSeconds >= prefs.stillnessThresholdSeconds &&
                     loc.latitude != null &&
                     loc.longitude != null
                 ) {

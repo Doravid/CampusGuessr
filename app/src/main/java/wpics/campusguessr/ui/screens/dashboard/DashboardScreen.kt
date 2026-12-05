@@ -309,7 +309,10 @@ fun DashboardScreen(
                     }
 
                     if (prefs.isSmartSubmitEnabled) {
-                        SmartAutoSubmitCard(motionState = motionState)
+                        SmartAutoSubmitCard(
+                            motionState = motionState,
+                            thresholdSeconds = prefs.stillnessThresholdSeconds
+                        )
                     }
 
                     LocationAccuracyCard(locationState = locationState, motionState = motionState)
@@ -417,7 +420,10 @@ fun DashboardScreen(
                                 }
 
                                 if (prefs.isSmartSubmitEnabled) {
-                                    SmartAutoSubmitCard(motionState = motionState)
+                                    SmartAutoSubmitCard(
+                                        motionState = motionState,
+                                        thresholdSeconds = prefs.stillnessThresholdSeconds
+                                    )
                                 }
 
                                 LocationAccuracyCard(locationState = locationState, motionState = motionState)
@@ -635,8 +641,12 @@ private fun FullScreenImageDialog(
 }
 
 @Composable
-private fun SmartAutoSubmitCard(motionState: MotionState) {
-    val progress = (motionState.stillDurationSeconds / 10f).coerceIn(0f, 1f)
+private fun SmartAutoSubmitCard(
+    motionState: MotionState,
+    thresholdSeconds: Int
+) {
+    val safeThreshold = thresholdSeconds.coerceAtLeast(1)
+    val progress = (motionState.stillDurationSeconds / safeThreshold.toFloat()).coerceIn(0f, 1f)
     Card(modifier = Modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -652,7 +662,7 @@ private fun SmartAutoSubmitCard(motionState: MotionState) {
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    text = "${motionState.stillDurationSeconds.toInt().coerceAtMost(10)} / 10s",
+                    text = "${motionState.stillDurationSeconds.toInt().coerceAtMost(safeThreshold)} / ${safeThreshold}s",
                     style = MaterialTheme.typography.bodySmall
                 )
             }
@@ -661,7 +671,7 @@ private fun SmartAutoSubmitCard(motionState: MotionState) {
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = if (motionState.isStationary) "Hold still to submit automatically" else "Walk to target and stop for 10s",
+                text = if (motionState.isStationary) "Hold still to submit automatically" else "Walk to target and stop for ${safeThreshold}s",
                 style = MaterialTheme.typography.bodySmall
             )
         }

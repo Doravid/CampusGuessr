@@ -27,6 +27,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import wpics.campusguessr.sensor.CampusTrackingService
+import androidx.compose.material3.Slider
+import kotlin.math.roundToInt
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.font.FontWeight
 
 @Composable
 fun SettingsScreen(
@@ -52,12 +62,15 @@ fun SettingsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         Text(
             text = "Settings",
-            style = MaterialTheme.typography.headlineMedium
+            style = MaterialTheme.typography.headlineMedium,
+            fontWeight = FontWeight.Bold
         )
 
         Row(
@@ -77,10 +90,27 @@ fun SettingsScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Smart Auto-Submit (10s Still)")
+            Text("Smart Auto-Submit")
             Switch(
                 checked = prefs.isSmartSubmitEnabled,
                 onCheckedChange = { viewModel.setSmartSubmit(it) }
+            )
+        }
+
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Auto-Submit Delay")
+                Text("${prefs.stillnessThresholdSeconds}s")
+            }
+            Slider(
+                value = prefs.stillnessThresholdSeconds.toFloat().coerceIn(1f, 30f),
+                onValueChange = { viewModel.setStillnessThreshold(it.roundToInt()) },
+                valueRange = 1f..30f,
+                steps = 28,
+                enabled = prefs.isSmartSubmitEnabled
             )
         }
 
