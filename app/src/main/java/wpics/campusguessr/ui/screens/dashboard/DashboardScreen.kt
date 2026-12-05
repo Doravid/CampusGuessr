@@ -5,6 +5,8 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Configuration
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -33,12 +35,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -47,6 +52,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -72,6 +78,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.StreetViewPanoramaOptions
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
@@ -82,13 +89,15 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
+import com.google.maps.android.compose.streetview.StreetView
+import com.google.maps.android.compose.streetview.rememberStreetViewCameraPositionState
 import wpics.campusguessr.config.GameConfig
 import wpics.campusguessr.data.local.SubmissionType
 import wpics.campusguessr.sensor.CampusTrackingService
 import wpics.campusguessr.sensor.MotionState
 import java.util.Locale
-import android.net.Uri
-import android.provider.Settings
+import kotlin.math.roundToInt
+import com.google.maps.android.ktx.MapsExperimentalFeature
 
 @Composable
 fun DashboardScreen(
@@ -108,6 +117,8 @@ fun DashboardScreen(
     var showNotifWarningDialog by rememberSaveable { mutableStateOf(false) }
     var showLocationSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showFullScreenImage by rememberSaveable { mutableStateOf(false) }
+    var selectedMode by rememberSaveable { mutableStateOf(GameMode.CAMPUS) }
+    var nearbyRadiusMeters by rememberSaveable { mutableIntStateOf(300) }
 
     val hasNotificationPermission: () -> Boolean = {
         ContextCompat.checkSelfPermission(
@@ -133,6 +144,24 @@ fun DashboardScreen(
         context.startService(intent)
     }
 
+    val launchSelectedGame: (Boolean) -> Unit = { startTrackingService ->
+        if (selectedMode == GameMode.CAMPUS) {
+            viewModel.startNewGame()
+            if (startTrackingService) {
+                startServiceForRound(1)
+            }
+        } else {
+            viewModel.startNearbyGame(
+                maxRadiusMeters = nearbyRadiusMeters.toDouble(),
+                onStarted = {
+                    if (startTrackingService) {
+                        startServiceForRound(1)
+                    }
+                }
+            )
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) { permissions ->
@@ -148,10 +177,7 @@ fun DashboardScreen(
             } else {
                 notificationsDenied = false
             }
-            viewModel.startNewGame()
-            if (notifGranted) {
-                startServiceForRound(1)
-            }
+            launchSelectedGame(notifGranted)
         } else if (
             activity != null &&
             ActivityCompat.shouldShowRequestPermissionRationale(
@@ -233,9 +259,10 @@ fun DashboardScreen(
     }
 
     val activeSpot = gameState.currentSpot
-    if (showFullScreenImage && activeSpot != null) {
+    val activeImageResId = activeSpot?.imageResId
+    if (showFullScreenImage && activeImageResId != null) {
         FullScreenImageDialog(
-            imageResId = activeSpot.imageResId,
+            imageResId = activeImageResId,
             onDismiss = { showFullScreenImage = false }
         )
     }
@@ -258,21 +285,35 @@ fun DashboardScreen(
                     .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                PannableSpotImage(
-                    imageResId = activeSpot.imageResId,
-                    panX = panX,
-                    panY = panY,
-                    onDrag = { dx, dy, width, height ->
-                        if (width > 0f && height > 0f) {
-                            panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
-                            panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
-                        }
-                    },
-                    onFullScreenClick = { showFullScreenImage = true },
-                    modifier = Modifier
-                        .weight(1.25f)
-                        .fillMaxHeight()
-                )
+                val panoId = activeSpot.panoId
+                val imageResId = activeSpot.imageResId
+                if (panoId != null) {
+                    key(activeSpot.id) {
+                        StreetViewSpotViewer(
+                            panoId = panoId,
+                            modifier = Modifier
+                                .weight(1.25f)
+                                .fillMaxHeight()
+                                .clip(MaterialTheme.shapes.small)
+                        )
+                    }
+                } else if (imageResId != null) {
+                    PannableSpotImage(
+                        imageResId = imageResId,
+                        panX = panX,
+                        panY = panY,
+                        onDrag = { dx, dy, width, height ->
+                            if (width > 0f && height > 0f) {
+                                panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
+                                panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
+                            }
+                        },
+                        onFullScreenClick = { showFullScreenImage = true },
+                        modifier = Modifier
+                            .weight(1.25f)
+                            .fillMaxHeight()
+                    )
+                }
 
                 Column(
                     modifier = Modifier
@@ -298,14 +339,16 @@ fun DashboardScreen(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = {
-                            panX = 0f
-                            panY = 0f
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Center Photo")
+                    if (activeSpot.panoId == null) {
+                        OutlinedButton(
+                            onClick = {
+                                panX = 0f
+                                panY = 0f
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Center Photo")
+                        }
                     }
 
                     if (prefs.isSmartSubmitEnabled) {
@@ -339,6 +382,12 @@ fun DashboardScreen(
                 when (gameState.phase) {
                     GamePhase.IDLE -> {
                         IdleStartCard(
+                            selectedMode = selectedMode,
+                            onModeChange = { selectedMode = it },
+                            radiusMeters = nearbyRadiusMeters,
+                            onRadiusChange = { nearbyRadiusMeters = it },
+                            isGenerating = gameState.isGeneratingSpots,
+                            errorMessage = gameState.generationError,
                             modifier = Modifier.padding(horizontal = 16.dp),
                             onStartClick = {
                                 val fineOk = viewModel.hasFineLocationPermission()
@@ -347,10 +396,7 @@ fun DashboardScreen(
                                     if (!notifOk) {
                                         showNotifWarningDialog = true
                                     }
-                                    viewModel.startNewGame()
-                                    if (notifOk) {
-                                        startServiceForRound(1)
-                                    }
+                                    launchSelectedGame(notifOk)
                                 } else {
                                     permissionLauncher.launch(
                                         arrayOf(
@@ -388,35 +434,52 @@ fun DashboardScreen(
                                 )
                             }
 
-                            PannableSpotImage(
-                                imageResId = activeSpot.imageResId,
-                                panX = panX,
-                                panY = panY,
-                                onDrag = { dx, dy, width, height ->
-                                    if (width > 0f && height > 0f) {
-                                        panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
-                                        panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
-                                    }
-                                },
-                                onFullScreenClick = { showFullScreenImage = true },
-                                modifier = Modifier
-                                    .padding(horizontal = 4.dp)
-                                    .fillMaxWidth()
-                                    .height(300.dp)
-                            )
+                            val panoId = activeSpot.panoId
+                            val imageResId = activeSpot.imageResId
+                            if (panoId != null) {
+                                key(activeSpot.id) {
+                                    StreetViewSpotViewer(
+                                        panoId = panoId,
+                                        modifier = Modifier
+                                            .padding(horizontal = 4.dp)
+                                            .fillMaxWidth()
+                                            .height(300.dp)
+                                            .clip(MaterialTheme.shapes.small)
+                                    )
+                                }
+                            } else if (imageResId != null) {
+                                PannableSpotImage(
+                                    imageResId = imageResId,
+                                    panX = panX,
+                                    panY = panY,
+                                    onDrag = { dx, dy, width, height ->
+                                        if (width > 0f && height > 0f) {
+                                            panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
+                                            panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
+                                        }
+                                    },
+                                    onFullScreenClick = { showFullScreenImage = true },
+                                    modifier = Modifier
+                                        .padding(horizontal = 4.dp)
+                                        .fillMaxWidth()
+                                        .height(300.dp)
+                                )
+                            }
 
                             Column(
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        panX = 0f
-                                        panY = 0f
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text("Center Photo")
+                                if (activeSpot.panoId == null) {
+                                    OutlinedButton(
+                                        onClick = {
+                                            panX = 0f
+                                            panY = 0f
+                                        },
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Center Photo")
+                                    }
                                 }
 
                                 if (prefs.isSmartSubmitEnabled) {
@@ -468,8 +531,10 @@ fun DashboardScreen(
                             isLandscape = isLandscape,
                             modifier = Modifier.padding(horizontal = 16.dp),
                             onPlayAgainClick = {
-                                viewModel.startNewGame()
-                                startServiceForRound(1)
+                                launchSelectedGame(hasNotificationPermission())
+                            },
+                            onChangeModeClick = {
+                                viewModel.returnToMenu()
                             }
                         )
                     }
@@ -506,6 +571,12 @@ private fun NotificationWarningBanner(modifier: Modifier = Modifier) {
 
 @Composable
 private fun IdleStartCard(
+    selectedMode: GameMode,
+    onModeChange: (GameMode) -> Unit,
+    radiusMeters: Int,
+    onRadiusChange: (Int) -> Unit,
+    isGenerating: Boolean,
+    errorMessage: String?,
     onStartClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -519,19 +590,94 @@ private fun IdleStartCard(
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold
             )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FilterChip(
+                    selected = selectedMode == GameMode.CAMPUS,
+                    onClick = { onModeChange(GameMode.CAMPUS) },
+                    enabled = !isGenerating,
+                    label = { Text("WPI Campus") }
+                )
+                FilterChip(
+                    selected = selectedMode == GameMode.NEARBY_STREET_VIEW,
+                    onClick = { onModeChange(GameMode.NEARBY_STREET_VIEW) },
+                    enabled = !isGenerating,
+                    label = { Text("Nearby Street View") }
+                )
+            }
+
             Text(
-                text = "Find ${GameConfig.ROUNDS_PER_GAME} WPI campus locations on foot. Drag the photo to inspect the scene, walk to the spot, and submit your guess.",
+                text = if (selectedMode == GameMode.CAMPUS) {
+                    "Find ${GameConfig.ROUNDS_PER_GAME} WPI campus locations on foot. Drag the photo to inspect the scene, walk to the spot, and submit your guess."
+                } else {
+                    "Find ${GameConfig.ROUNDS_PER_GAME} random outdoor Street View locations within ${radiusMeters}m of your current position. Pan around the 360° view, walk there, and submit your guess."
+                },
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            if (selectedMode == GameMode.NEARBY_STREET_VIEW) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = "Search Radius",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${radiusMeters}m",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                    Slider(
+                        value = radiusMeters.toFloat().coerceIn(150f, 600f),
+                        onValueChange = { onRadiusChange((it / 50f).roundToInt() * 50) },
+                        valueRange = 150f..600f,
+                        steps = 8,
+                        enabled = !isGenerating
+                    )
+                }
+            }
+
             Text(
                 text = "Full ${GameConfig.MAX_SCORE} pts within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m. Walking speed only.",
                 style = MaterialTheme.typography.bodySmall
             )
+
+            if (errorMessage != null) {
+                Text(
+                    text = errorMessage,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
             Button(
                 onClick = onStartClick,
+                enabled = !isGenerating,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Start ${GameConfig.ROUNDS_PER_GAME}-Round Game")
+                if (isGenerating) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text("Finding Nearby Spots...")
+                } else {
+                    Text(
+                        if (selectedMode == GameMode.CAMPUS) {
+                            "Start ${GameConfig.ROUNDS_PER_GAME}-Round WPI Game"
+                        } else {
+                            "Start Nearby Game (${radiusMeters}m)"
+                        }
+                    )
+                }
             }
         }
     }
@@ -589,6 +735,26 @@ private fun PannableSpotImage(
             Text("Full Screen")
         }
     }
+}
+
+@OptIn(MapsExperimentalFeature::class)
+@Composable
+private fun StreetViewSpotViewer(
+    panoId: String,
+    modifier: Modifier = Modifier
+) {
+    val cameraPositionState = rememberStreetViewCameraPositionState()
+    StreetView(
+        modifier = modifier,
+        cameraPositionState = cameraPositionState,
+        streetViewPanoramaOptionsFactory = {
+            StreetViewPanoramaOptions().panoramaId(panoId)
+        },
+        isPanningGesturesEnabled = true,
+        isUserNavigationEnabled = false,
+        isZoomGesturesEnabled = true,
+        isStreetNamesEnabled = false
+    )
 }
 
 @Composable
@@ -886,6 +1052,7 @@ private fun GameSummaryCard(
     gameState: GameUiState,
     isLandscape: Boolean,
     onPlayAgainClick: () -> Unit,
+    onChangeModeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val rounds = gameState.completedRounds
@@ -986,6 +1153,12 @@ private fun GameSummaryCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Play Again")
+            }
+            OutlinedButton(
+                onClick = onChangeModeClick,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Change Mode")
             }
         }
     }

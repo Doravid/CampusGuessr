@@ -11,7 +11,7 @@ class CampusSpotRepository {
    imageResId = wpics.campusguessr.R.drawable.police,
    targetLat = 42.273582,
    targetLng = -71.805454,
-   hintText = "N/A"
+//   hintText = "N/A"
   ),
   CampusSpot(
    id = "spot_2",
@@ -19,7 +19,7 @@ class CampusSpotRepository {
    imageResId = wpics.campusguessr.R.drawable.unity_parking,
    targetLat = 42.274367,
    targetLng = -71.805913,
-   hintText = "N/A"
+//   hintText = "N/A"
   ),
   CampusSpot(
    id = "spot_3",
@@ -27,7 +27,7 @@ class CampusSpotRepository {
    imageResId = wpics.campusguessr.R.drawable.brick,
    targetLat = 42.273724,
    targetLng = -71.810062,
-   hintText = "Brick"
+//   hintText = "Brick"
   ),
   CampusSpot(
    id = "spot_4",
@@ -35,7 +35,7 @@ class CampusSpotRepository {
    imageResId = wpics.campusguessr.R.drawable.goat,
    targetLat = 42.273767,
    targetLng = -71.809212,
-   hintText = "Da Goat"
+//   hintText = "Da Goat"
   ),
   CampusSpot(
    id = "spot_5",
@@ -43,7 +43,7 @@ class CampusSpotRepository {
    imageResId = wpics.campusguessr.R.drawable.goddard,
    targetLat = 42.275470,
    targetLng = -71.808167,
-   hintText = "Good Luck"
+//   hintText = "Good Luck"
   )
  )
 

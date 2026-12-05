@@ -10,9 +10,11 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import wpics.campusguessr.config.GameConfig
 import wpics.campusguessr.data.local.GuessHistoryDao
 import wpics.campusguessr.data.local.GuessHistoryEntity
@@ -20,21 +22,17 @@ import wpics.campusguessr.data.local.SubmissionType
 import wpics.campusguessr.data.local.UserPreferences
 import wpics.campusguessr.data.local.UserPreferencesRepo
 import wpics.campusguessr.data.model.CampusSpot
+import wpics.campusguessr.data.model.PerimeterSpotGenerator
 import wpics.campusguessr.data.repository.CampusSpotRepository
 import wpics.campusguessr.sensor.LocationClient
 import wpics.campusguessr.sensor.MotionSensing
 import wpics.campusguessr.sensor.MotionState
-import com.google.android.gms.maps.CameraUpdateFactory
-import com.google.android.gms.maps.model.BitmapDescriptorFactory
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
-import com.google.maps.android.compose.rememberUpdatedMarkerState
+
+enum class GameMode {
+    CAMPUS,
+    NEARBY_STREET_VIEW
+}
+
 enum class GamePhase {
     IDLE,
     PLAYING,
@@ -68,7 +66,9 @@ data class GameUiState(
     val spots: List<CampusSpot> = emptyList(),
     val currentRoundIndex: Int = 0,
     val completedRounds: List<RoundSummary> = emptyList(),
-    val showCompassHint: Boolean = false
+    val showCompassHint: Boolean = false,
+    val isGeneratingSpots: Boolean = false,
+    val generationError: String? = null
 ) {
     val currentSpot: CampusSpot?
         get() = spots.getOrNull(currentRoundIndex)
@@ -186,10 +186,91 @@ class DashboardViewModel(
             spots = roundSpots,
             currentRoundIndex = 0,
             completedRounds = emptyList(),
-            showCompassHint = false
+            showCompassHint = false,
+            isGeneratingSpots = false,
+            generationError = null
         )
         startLocationTracking()
         syncCompassTarget()
+    }
+
+    fun startNearbyGame(
+        maxRadiusMeters: Double,
+        onStarted: () -> Unit = {}
+    ) {
+        if (_gameState.value.isGeneratingSpots) return
+        startLocationTracking()
+        viewModelScope.launch {
+            _gameState.update {
+                it.copy(isGeneratingSpots = true, generationError = null)
+            }
+            val fix = withTimeoutOrNull(15_000L) {
+                locationState.first { it.latitude != null && it.longitude != null }
+            }
+            val lat = fix?.latitude
+            val lng = fix?.longitude
+            if (lat == null || lng == null) {
+                _gameState.update {
+                    it.copy(
+                        isGeneratingSpots = false,
+                        generationError = "Unable to get a GPS fix. Step closer to a window or go outside and try again."
+                    )
+                }
+                return@launch
+            }
+
+            val minRadius = (maxRadiusMeters * 0.25).coerceAtLeast(50.0)
+            val generated = PerimeterSpotGenerator.generateSpots(
+                centerLat = lat,
+                centerLng = lng,
+                count = GameConfig.ROUNDS_PER_GAME,
+                minRadiusMeters = minRadius,
+                maxRadiusMeters = maxRadiusMeters
+            )
+
+            if (generated.isEmpty()) {
+                _gameState.update {
+                    it.copy(
+                        isGeneratingSpots = false,
+                        generationError = "No outdoor Street View spots found within ${maxRadiusMeters.toInt()}m. Try increasing the radius."
+                    )
+                }
+                return@launch
+            }
+
+            val spots = generated.map { spot ->
+                CampusSpot(
+                    id = spot.id,
+                    name = spot.name,
+                    imageResId = null,
+                    targetLat = spot.targetLat,
+                    targetLng = spot.targetLng,
+                    panoId = spot.panoId
+                )
+            }
+
+            motionSensing.resetPan()
+            motionSensing.resetStillness()
+            _locationState.update { it.copy(vehicleDetectedFlag = false) }
+            _gameState.value = GameUiState(
+                phase = GamePhase.PLAYING,
+                spots = spots,
+                currentRoundIndex = 0,
+                completedRounds = emptyList(),
+                showCompassHint = false,
+                isGeneratingSpots = false,
+                generationError = null
+            )
+            syncCompassTarget()
+            onStarted()
+        }
+    }
+
+    fun returnToMenu() {
+        motionSensing.resetPan()
+        motionSensing.resetStillness()
+        _locationState.update { it.copy(vehicleDetectedFlag = false) }
+        _gameState.value = GameUiState()
     }
 
     fun toggleCompassHint() {
