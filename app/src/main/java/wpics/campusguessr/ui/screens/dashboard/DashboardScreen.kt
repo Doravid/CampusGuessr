@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +51,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +62,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -67,11 +71,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import wpics.campusguessr.config.GameConfig
-import wpics.campusguessr.data.local.SubmissionType
-import wpics.campusguessr.sensor.CampusTrackingService
-import wpics.campusguessr.sensor.MotionState
-import java.util.Locale
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.BitmapDescriptorFactory
 import com.google.android.gms.maps.model.CameraPosition
@@ -83,6 +82,12 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
+import wpics.campusguessr.config.GameConfig
+import wpics.campusguessr.data.local.SubmissionType
+import wpics.campusguessr.sensor.CampusTrackingService
+import wpics.campusguessr.sensor.MotionState
+import java.util.Locale
+
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel
@@ -94,10 +99,12 @@ fun DashboardScreen(
 
     val context = LocalContext.current
     val activity = context as? Activity
-    var repromptCount by remember { mutableIntStateOf(0) }
-    var notificationsDenied by remember { mutableStateOf(false) }
-    var showNotifWarningDialog by remember { mutableStateOf(false) }
-    var showFullScreenImage by remember { mutableStateOf(false) }
+    val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    var repromptCount by rememberSaveable { mutableIntStateOf(0) }
+    var notificationsDenied by rememberSaveable { mutableStateOf(false) }
+    var showNotifWarningDialog by rememberSaveable { mutableStateOf(false) }
+    var showFullScreenImage by rememberSaveable { mutableStateOf(false) }
 
     val hasNotificationPermission: () -> Boolean = {
         ContextCompat.checkSelfPermission(
@@ -197,145 +204,234 @@ fun DashboardScreen(
         )
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(modifier = Modifier.fillMaxSize()) {
         if (notificationsDenied) {
-            NotificationWarningBanner(modifier = Modifier.padding(horizontal = 16.dp))
+            NotificationWarningBanner(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
         }
 
-        when (gameState.phase) {
-            GamePhase.IDLE -> {
-                IdleStartCard(
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    onStartClick = {
-                        val fineOk = viewModel.hasFineLocationPermission()
-                        val notifOk = hasNotificationPermission()
-                        if (fineOk && (notifOk || notificationsDenied)) {
-                            if (!notifOk) {
-                                showNotifWarningDialog = true
-                            }
-                            viewModel.startNewGame()
-                            if (notifOk) {
-                                startServiceForRound(1)
-                            }
-                        } else {
-                            permissionLauncher.launch(
-                                arrayOf(
-                                    Manifest.permission.ACCESS_FINE_LOCATION,
-                                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                                    Manifest.permission.POST_NOTIFICATIONS
-                                )
-                            )
+        if (gameState.phase == GamePhase.PLAYING && activeSpot != null && isLandscape) {
+            var panX by rememberSaveable(activeSpot.id) { mutableFloatStateOf(0f) }
+            var panY by rememberSaveable(activeSpot.id) { mutableFloatStateOf(0f) }
+
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PannableSpotImage(
+                    imageResId = activeSpot.imageResId,
+                    panX = panX,
+                    panY = panY,
+                    onDrag = { dx, dy, width, height ->
+                        if (width > 0f && height > 0f) {
+                            panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
+                            panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
                         }
-                    }
+                    },
+                    onFullScreenClick = { showFullScreenImage = true },
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .fillMaxHeight()
                 )
-            }
 
-            GamePhase.PLAYING -> {
-                if (activeSpot != null) {
-                    var panX by remember(activeSpot.id) { mutableFloatStateOf(0f) }
-                    var panY by remember(activeSpot.id) { mutableFloatStateOf(0f) }
-
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             text = "Round ${gameState.currentRoundIndex + 1} / ${gameState.spots.size}",
-                            style = MaterialTheme.typography.titleLarge,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Score: ${gameState.totalScore}",
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
 
-                    PannableSpotImage(
-                        imageResId = activeSpot.imageResId,
-                        panX = panX,
-                        panY = panY,
-                        onDrag = { dx, dy, width, height ->
-                            if (width > 0f && height > 0f) {
-                                panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
-                                panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
-                            }
+                    OutlinedButton(
+                        onClick = {
+                            panX = 0f
+                            panY = 0f
                         },
-                        onFullScreenClick = { showFullScreenImage = true },
-                        modifier = Modifier.padding(horizontal = 4.dp)
-                    )
-
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        OutlinedButton(
-                            onClick = {
-                                panX = 0f
-                                panY = 0f
-                            },
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Center Photo")
-                        }
+                        Text("Center Photo")
+                    }
 
-                        if (prefs.isSmartSubmitEnabled) {
-                            SmartAutoSubmitCard(motionState = motionState)
-                        }
+                    if (prefs.isSmartSubmitEnabled) {
+                        SmartAutoSubmitCard(motionState = motionState)
+                    }
 
-                        LocationAccuracyCard(locationState = locationState, motionState = motionState)
+                    LocationAccuracyCard(locationState = locationState, motionState = motionState)
 
-                        val hasFix = locationState.latitude != null && locationState.longitude != null
-                        Button(
-                            onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
-                            enabled = hasFix,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(if (hasFix) "Submit Guess" else "Waiting for GPS Fix...")
-                        }
+                    val hasFix = locationState.latitude != null && locationState.longitude != null
+                    Button(
+                        onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
+                        enabled = hasFix,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (hasFix) "Submit Guess" else "Waiting for GPS Fix...")
                     }
                 }
             }
-
-            GamePhase.ROUND_RESULT -> {
-                val lastRound = gameState.completedRounds.lastOrNull()
-                if (lastRound != null) {
-                    val isFinalRound = gameState.currentRoundIndex + 1 >= gameState.spots.size
-                    RoundResultCard(
-                        summary = lastRound,
-                        isFinalRound = isFinalRound,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                        onNextClick = {
-                            if (isFinalRound) {
-                                stopService()
-                                viewModel.stopLocationTracking()
-                            } else {
-                                startServiceForRound(gameState.currentRoundIndex + 2)
+        } else {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                when (gameState.phase) {
+                    GamePhase.IDLE -> {
+                        IdleStartCard(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            onStartClick = {
+                                val fineOk = viewModel.hasFineLocationPermission()
+                                val notifOk = hasNotificationPermission()
+                                if (fineOk && (notifOk || notificationsDenied)) {
+                                    if (!notifOk) {
+                                        showNotifWarningDialog = true
+                                    }
+                                    viewModel.startNewGame()
+                                    if (notifOk) {
+                                        startServiceForRound(1)
+                                    }
+                                } else {
+                                    permissionLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    )
+                                }
                             }
-                            viewModel.advanceRound()
-                        }
-                    )
-                }
-            }
-
-            GamePhase.GAME_SUMMARY -> {
-                GameSummaryCard(
-                    gameState = gameState,
-                    modifier = Modifier.padding(horizontal = 16.dp),
-                    onPlayAgainClick = {
-                        viewModel.startNewGame()
-                        startServiceForRound(1)
+                        )
                     }
-                )
+
+                    GamePhase.PLAYING -> {
+                        if (activeSpot != null) {
+                            var panX by rememberSaveable(activeSpot.id) { mutableFloatStateOf(0f) }
+                            var panY by rememberSaveable(activeSpot.id) { mutableFloatStateOf(0f) }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Round ${gameState.currentRoundIndex + 1} / ${gameState.spots.size}",
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Score: ${gameState.totalScore}",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+
+                            PannableSpotImage(
+                                imageResId = activeSpot.imageResId,
+                                panX = panX,
+                                panY = panY,
+                                onDrag = { dx, dy, width, height ->
+                                    if (width > 0f && height > 0f) {
+                                        panX = (panX + (dx / width) * 2f).coerceIn(-1f, 1f)
+                                        panY = (panY + (dy / height) * 2f).coerceIn(-1f, 1f)
+                                    }
+                                },
+                                onFullScreenClick = { showFullScreenImage = true },
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .fillMaxWidth()
+                                    .height(300.dp)
+                            )
+
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        panX = 0f
+                                        panY = 0f
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("Center Photo")
+                                }
+
+                                if (prefs.isSmartSubmitEnabled) {
+                                    SmartAutoSubmitCard(motionState = motionState)
+                                }
+
+                                LocationAccuracyCard(locationState = locationState, motionState = motionState)
+
+                                val hasFix = locationState.latitude != null && locationState.longitude != null
+                                Button(
+                                    onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
+                                    enabled = hasFix,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(if (hasFix) "Submit Guess" else "Waiting for GPS Fix...")
+                                }
+                            }
+                        }
+                    }
+
+                    GamePhase.ROUND_RESULT -> {
+                        val lastRound = gameState.completedRounds.lastOrNull()
+                        if (lastRound != null) {
+                            val isFinalRound = gameState.currentRoundIndex + 1 >= gameState.spots.size
+                            RoundResultCard(
+                                summary = lastRound,
+                                isFinalRound = isFinalRound,
+                                isLandscape = isLandscape,
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                onNextClick = {
+                                    if (isFinalRound) {
+                                        stopService()
+                                        viewModel.stopLocationTracking()
+                                    } else {
+                                        startServiceForRound(gameState.currentRoundIndex + 2)
+                                    }
+                                    viewModel.advanceRound()
+                                }
+                            )
+                        }
+                    }
+
+                    GamePhase.GAME_SUMMARY -> {
+                        GameSummaryCard(
+                            gameState = gameState,
+                            isLandscape = isLandscape,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            onPlayAgainClick = {
+                                viewModel.startNewGame()
+                                startServiceForRound(1)
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -414,8 +510,6 @@ private fun PannableSpotImage(
 
     Box(
         modifier = modifier
-            .fillMaxWidth()
-            .height(300.dp)
             .clip(MaterialTheme.shapes.small)
             .onSizeChanged {
                 boxWidth = it.width.toFloat().coerceAtLeast(1f)
@@ -546,8 +640,8 @@ private fun LocationAccuracyCard(
     val accuracy = locationState.accuracyMeters
     val (label, color) = when {
         accuracy == null -> "Acquiring..." to MaterialTheme.colorScheme.onSurfaceVariant
-        accuracy < 15f -> "Good" to Color(0xFF2E7D32)
-        accuracy <= 25f -> "Okay" to Color(0xFFED6C02)
+        accuracy < 10f -> "Good" to Color(0xFF2E7D32)
+        accuracy <= 20f -> "Okay" to Color(0xFFED6C02)
         else -> "Poor" to MaterialTheme.colorScheme.error
     }
 
@@ -577,6 +671,7 @@ private fun LocationAccuracyCard(
                     color = color
                 )
             }
+
             Text(
                 text = String.format(
                     Locale.US,
@@ -620,6 +715,7 @@ private fun LocationAccuracyCard(
 private fun RoundResultCard(
     summary: RoundSummary,
     isFinalRound: Boolean,
+    isLandscape: Boolean,
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -648,10 +744,35 @@ private fun RoundResultCard(
         cameraPositionState.animate(update)
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    val mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
+        GoogleMap(
+            modifier = mapModifier.clip(MaterialTheme.shapes.medium),
+            cameraPositionState = cameraPositionState,
+            uiSettings = MapUiSettings(zoomControlsEnabled = true),
+            onMapLoaded = { mapLoaded = true }
+        ) {
+            Marker(
+                state = rememberUpdatedMarkerState(position = guessLatLng),
+                title = "Your Guess",
+                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+            )
+            Marker(
+                state = rememberUpdatedMarkerState(position = targetLatLng),
+                title = summary.spot.name,
+                icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
+            )
+            Polyline(
+                points = listOf(guessLatLng, targetLatLng),
+                color = MaterialTheme.colorScheme.primary,
+                width = 8f
+            )
+        }
+    }
+
+    val detailsContent: @Composable (Modifier) -> Unit = { detailsModifier ->
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = detailsModifier,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = "Round ${summary.roundNumber} Complete",
@@ -672,33 +793,6 @@ private fun RoundResultCard(
                 text = String.format(Locale.US, "Distance: %.1f meters away", summary.distanceMeters),
                 style = MaterialTheme.typography.bodyMedium
             )
-
-            GoogleMap(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(240.dp)
-                    .clip(MaterialTheme.shapes.medium),
-                cameraPositionState = cameraPositionState,
-                uiSettings = MapUiSettings(zoomControlsEnabled = true),
-                onMapLoaded = { mapLoaded = true }
-            ) {
-                Marker(
-                    state = rememberUpdatedMarkerState(position = guessLatLng),
-                    title = "Your Guess",
-                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-                )
-                Marker(
-                    state = rememberUpdatedMarkerState(position = targetLatLng),
-                    title = summary.spot.name,
-                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
-                )
-                Polyline(
-                    points = listOf(guessLatLng, targetLatLng),
-                    color = MaterialTheme.colorScheme.primary,
-                    width = 8f
-                )
-            }
-
             Text(
                 text = "Submission: ${summary.submissionType.name}",
                 style = MaterialTheme.typography.bodySmall
@@ -719,11 +813,32 @@ private fun RoundResultCard(
             }
         }
     }
+
+    Card(modifier = modifier.fillMaxWidth()) {
+        if (isLandscape) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                mapContent(Modifier.weight(1.2f).height(240.dp))
+                detailsContent(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                mapContent(Modifier.fillMaxWidth().height(240.dp))
+                detailsContent(Modifier.fillMaxWidth())
+            }
+        }
+    }
 }
 
 @Composable
 private fun GameSummaryCard(
     gameState: GameUiState,
+    isLandscape: Boolean,
     onPlayAgainClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -755,10 +870,41 @@ private fun GameSummaryCard(
         cameraPositionState.animate(update)
     }
 
-    Card(modifier = modifier.fillMaxWidth()) {
+    val mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
+        GoogleMap(
+            modifier = mapModifier.clip(MaterialTheme.shapes.medium),
+            cameraPositionState = cameraPositionState,
+            uiSettings = MapUiSettings(zoomControlsEnabled = true),
+            onMapLoaded = { mapLoaded = true }
+        ) {
+            rounds.forEach { round ->
+                val guessLatLng = LatLng(round.guessLat, round.guessLng)
+                val targetLatLng = LatLng(round.spot.targetLat, round.spot.targetLng)
+
+                Marker(
+                    state = rememberUpdatedMarkerState(position = guessLatLng),
+                    title = "Round ${round.roundNumber} Guess",
+                    snippet = String.format(Locale.US, "%d pts (%.0fm)", round.score, round.distanceMeters),
+                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                )
+                Marker(
+                    state = rememberUpdatedMarkerState(position = targetLatLng),
+                    title = "Round ${round.roundNumber}: ${round.spot.name}",
+                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
+                )
+                Polyline(
+                    points = listOf(guessLatLng, targetLatLng),
+                    color = MaterialTheme.colorScheme.primary,
+                    width = 8f
+                )
+            }
+        }
+    }
+
+    val detailsContent: @Composable (Modifier) -> Unit = { detailsModifier ->
         Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            modifier = detailsModifier,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = "Game Complete",
@@ -771,40 +917,6 @@ private fun GameSummaryCard(
                 color = MaterialTheme.colorScheme.primary,
                 fontWeight = FontWeight.Bold
             )
-
-            if (rounds.isNotEmpty()) {
-                GoogleMap(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(260.dp)
-                        .clip(MaterialTheme.shapes.medium),
-                    cameraPositionState = cameraPositionState,
-                    uiSettings = MapUiSettings(zoomControlsEnabled = true),
-                    onMapLoaded = { mapLoaded = true }
-                ) {
-                    rounds.forEach { round ->
-                        val guessLatLng = LatLng(round.guessLat, round.guessLng)
-                        val targetLatLng = LatLng(round.spot.targetLat, round.spot.targetLng)
-
-                        Marker(
-                            state = rememberUpdatedMarkerState(position = guessLatLng),
-                            title = "Round ${round.roundNumber} Guess",
-                            snippet = String.format(Locale.US, "%d pts (%.0fm)", round.score, round.distanceMeters),
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
-                        )
-                        Marker(
-                            state = rememberUpdatedMarkerState(position = targetLatLng),
-                            title = "Round ${round.roundNumber}: ${round.spot.name}",
-                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
-                        )
-                        Polyline(
-                            points = listOf(guessLatLng, targetLatLng),
-                            color = MaterialTheme.colorScheme.primary,
-                            width = 8f
-                        )
-                    }
-                }
-            }
 
             rounds.forEach { round ->
                 Row(
@@ -828,6 +940,28 @@ private fun GameSummaryCard(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text("Play Again")
+            }
+        }
+    }
+
+    Card(modifier = modifier.fillMaxWidth()) {
+        if (isLandscape && rounds.isNotEmpty()) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                mapContent(Modifier.weight(1.2f).height(260.dp))
+                detailsContent(Modifier.weight(1f))
+            }
+        } else {
+            Column(
+                modifier = Modifier.padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (rounds.isNotEmpty()) {
+                    mapContent(Modifier.fillMaxWidth().height(260.dp))
+                }
+                detailsContent(Modifier.fillMaxWidth())
             }
         }
     }
