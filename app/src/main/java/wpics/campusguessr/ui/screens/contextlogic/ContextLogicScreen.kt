@@ -2,9 +2,14 @@ package wpics.campusguessr.ui.screens.contextlogic
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
@@ -22,6 +27,7 @@ fun ContextLogicScreen(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -31,32 +37,37 @@ fun ContextLogicScreen(modifier: Modifier = Modifier) {
             fontWeight = FontWeight.Bold
         )
         Text(
-            text = "How CampusGuessr combines device sensors and background execution to run gameplay.",
+            text = "How CampusGuessr combines hardware sensors, Google Maps, and background execution to run gameplay.",
             style = MaterialTheme.typography.bodyMedium
         )
         LogicSectionCard(
             title = "1. Smart Auto-Submit",
-            body = "Computes the 3D magnitude of TYPE_LINEAR_ACCELERATION. When acceleration is low for 10 consecutive seconds and Smart Auto-Submit is enabled in Settings, the round submits automatically and resets the timer."
+            body = "Computes the 3D magnitude of TYPE_LINEAR_ACCELERATION. When acceleration stays below 0.35 m/s² for the configured delay (1s to 30s, default 10s in Settings) and Smart Auto-Submit is enabled, the round submits automatically and resets the timer."
         )
 
         LogicSectionCard(
-            title = "2. User Speed / Vehicle Detection",
-            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds. If instantaneous speed exceeds 7.5 m/s during a round, a flag is attached to that round and is recorded in the database."
+            title = "2. GPS Accuracy & Vehicle Detection",
+            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds. Accuracy is grouped into Good (<10m), Okay (10m to 20m), and Poor (>20m) tiers on the Dashboard. If instantaneous speed exceeds 7.5 m/s during a round, a vehicle flag is attached and saved in Room."
         )
 
         LogicSectionCard(
-            title = "3. Compass",
-            body = "Currently not used, but will be used to give the user hints in the future.\n Uses TYPE_ROTATION_VECTOR smoothed with a circular low-pass filter (alpha = 0.15) to avoid 359° to 0° jumps. GeomagneticField adjusts magnetic north to true north, then subtracts it from the GPS bearing to the target spot."
+            title = "3. Orientation & Live Sensor Readouts",
+            body = "Uses TYPE_ROTATION_VECTOR smoothed with a circular low-pass filter (alpha = 0.15) to avoid 359° to 0° jumps, adjusted to true north via GeomagneticField. Live compass heading, speed, and linear acceleration are shown on the Dashboard during active rounds."
         )
 
         LogicSectionCard(
-            title = "4. Exponential Scoring Curve",
-            body = "Guesses within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m receive the full ${GameConfig.MAX_SCORE} points. Beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m, score decreases exponentially."
+            title = "4. Game Modes, 2D Photo Viewer & Street View",
+            body = "WPI Campus Mode uses 2D touch-pannable landmark photos with a full-screen viewer. Nearby Street View Mode queries the Google Street View Metadata endpoint (source=outdoor) around your current GPS fix within a 150m to 600m radius, snaps targets to public roads, and renders interactive 360° panoramas with street labels and navigation disabled."
         )
 
         LogicSectionCard(
-            title = "5. Foreground Service Lifecycle",
-            body = "CampusTrackingService runs with foregroundServiceType=\"location\" so GPS and acceleration are measured while the user walks even when the screen is locked. A persistent notification displays the active round and the stopped moving countdown."
+            title = "5. Exponential Scoring & Map Results",
+            body = "Guesses within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m receive the full ${GameConfig.MAX_SCORE} points, decreasing exponentially beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m. Round results and the 3-round summary display interactive Google Maps with guess pins, target pins, and distance polylines."
+        )
+
+        LogicSectionCard(
+            title = "6. Foreground Service Lifecycle",
+            body = "CampusTrackingService runs with foregroundServiceType=\"location\" so GPS and acceleration tracking continue while you walk with the screen locked. A persistent notification shows active round progress and stops automatically after the final round."
         )
     }
 }
