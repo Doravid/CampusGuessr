@@ -87,6 +87,8 @@ import wpics.campusguessr.data.local.SubmissionType
 import wpics.campusguessr.sensor.CampusTrackingService
 import wpics.campusguessr.sensor.MotionState
 import java.util.Locale
+import android.net.Uri
+import android.provider.Settings
 
 @Composable
 fun DashboardScreen(
@@ -104,6 +106,7 @@ fun DashboardScreen(
     var repromptCount by rememberSaveable { mutableIntStateOf(0) }
     var notificationsDenied by rememberSaveable { mutableStateOf(false) }
     var showNotifWarningDialog by rememberSaveable { mutableStateOf(false) }
+    var showLocationSettingsDialog by rememberSaveable { mutableStateOf(false) }
     var showFullScreenImage by rememberSaveable { mutableStateOf(false) }
 
     val hasNotificationPermission: () -> Boolean = {
@@ -157,6 +160,8 @@ fun DashboardScreen(
             )
         ) {
             repromptCount++
+        } else {
+            showLocationSettingsDialog = true
         }
     }
 
@@ -191,6 +196,37 @@ fun DashboardScreen(
             confirmButton = {
                 TextButton(onClick = { showNotifWarningDialog = false }) {
                     Text("I Understand")
+                }
+            }
+        )
+    }
+
+    if (showLocationSettingsDialog) {
+        AlertDialog(
+            onDismissRequest = { showLocationSettingsDialog = false },
+            title = { Text("Precise Location Required") },
+            text = {
+                Text(
+                    "CampusGuessr requires precise location access to measure distance to campus landmarks. Open App Settings, tap Permissions, select Location, choose Allow while using the app, and turn on Use precise location."
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLocationSettingsDialog = false
+                        val intent = Intent(
+                            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.fromParts("package", context.packageName, null)
+                        )
+                        context.startActivity(intent)
+                    }
+                ) {
+                    Text("Open Settings")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLocationSettingsDialog = false }) {
+                    Text("Cancel")
                 }
             }
         )
