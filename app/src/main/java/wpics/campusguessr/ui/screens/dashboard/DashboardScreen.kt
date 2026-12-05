@@ -72,7 +72,17 @@ import wpics.campusguessr.data.local.SubmissionType
 import wpics.campusguessr.sensor.CampusTrackingService
 import wpics.campusguessr.sensor.MotionState
 import java.util.Locale
-
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 @Composable
 fun DashboardScreen(
     viewModel: DashboardViewModel
@@ -613,6 +623,31 @@ private fun RoundResultCard(
     onNextClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val guessLatLng = remember(summary.guessLat, summary.guessLng) {
+        LatLng(summary.guessLat, summary.guessLng)
+    }
+    val targetLatLng = remember(summary.spot.targetLat, summary.spot.targetLng) {
+        LatLng(summary.spot.targetLat, summary.spot.targetLng)
+    }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(targetLatLng, 16f)
+    }
+    var mapLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mapLoaded, guessLatLng, targetLatLng) {
+        if (!mapLoaded) return@LaunchedEffect
+        val update = if (summary.distanceMeters < 10.0) {
+            CameraUpdateFactory.newLatLngZoom(targetLatLng, 18f)
+        } else {
+            val bounds = LatLngBounds.Builder()
+                .include(guessLatLng)
+                .include(targetLatLng)
+                .build()
+            CameraUpdateFactory.newLatLngBounds(bounds, 100)
+        }
+        cameraPositionState.animate(update)
+    }
+
     Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -637,6 +672,33 @@ private fun RoundResultCard(
                 text = String.format(Locale.US, "Distance: %.1f meters away", summary.distanceMeters),
                 style = MaterialTheme.typography.bodyMedium
             )
+
+            GoogleMap(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(240.dp)
+                    .clip(MaterialTheme.shapes.medium),
+                cameraPositionState = cameraPositionState,
+                uiSettings = MapUiSettings(zoomControlsEnabled = true),
+                onMapLoaded = { mapLoaded = true }
+            ) {
+                Marker(
+                    state = rememberUpdatedMarkerState(position = guessLatLng),
+                    title = "Your Guess",
+                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                )
+                Marker(
+                    state = rememberUpdatedMarkerState(position = targetLatLng),
+                    title = summary.spot.name,
+                    icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
+                )
+                Polyline(
+                    points = listOf(guessLatLng, targetLatLng),
+                    color = MaterialTheme.colorScheme.primary,
+                    width = 8f
+                )
+            }
+
             Text(
                 text = "Submission: ${summary.submissionType.name}",
                 style = MaterialTheme.typography.bodySmall
@@ -665,6 +727,34 @@ private fun GameSummaryCard(
     onPlayAgainClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val rounds = gameState.completedRounds
+    val defaultLatLng = remember(rounds) {
+        rounds.firstOrNull()?.let { LatLng(it.spot.targetLat, it.spot.targetLng) }
+            ?: LatLng(42.2746, -71.8063)
+    }
+    val cameraPositionState = rememberCameraPositionState {
+        position = CameraPosition.fromLatLngZoom(defaultLatLng, 15f)
+    }
+    var mapLoaded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(mapLoaded, rounds) {
+        if (!mapLoaded || rounds.isEmpty()) return@LaunchedEffect
+        val allPoints = rounds.flatMap { round ->
+            listOf(
+                LatLng(round.guessLat, round.guessLng),
+                LatLng(round.spot.targetLat, round.spot.targetLng)
+            )
+        }
+        val update = if (allPoints.distinct().size > 1) {
+            val boundsBuilder = LatLngBounds.Builder()
+            allPoints.forEach { boundsBuilder.include(it) }
+            CameraUpdateFactory.newLatLngBounds(boundsBuilder.build(), 100)
+        } else {
+            CameraUpdateFactory.newLatLngZoom(allPoints.first(), 17f)
+        }
+        cameraPositionState.animate(update)
+    }
+
     Card(modifier = modifier.fillMaxWidth()) {
         Column(
             modifier = Modifier.padding(20.dp),
@@ -682,7 +772,41 @@ private fun GameSummaryCard(
                 fontWeight = FontWeight.Bold
             )
 
-            gameState.completedRounds.forEach { round ->
+            if (rounds.isNotEmpty()) {
+                GoogleMap(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(260.dp)
+                        .clip(MaterialTheme.shapes.medium),
+                    cameraPositionState = cameraPositionState,
+                    uiSettings = MapUiSettings(zoomControlsEnabled = true),
+                    onMapLoaded = { mapLoaded = true }
+                ) {
+                    rounds.forEach { round ->
+                        val guessLatLng = LatLng(round.guessLat, round.guessLng)
+                        val targetLatLng = LatLng(round.spot.targetLat, round.spot.targetLng)
+
+                        Marker(
+                            state = rememberUpdatedMarkerState(position = guessLatLng),
+                            title = "Round ${round.roundNumber} Guess",
+                            snippet = String.format(Locale.US, "%d pts (%.0fm)", round.score, round.distanceMeters),
+                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_AZURE)
+                        )
+                        Marker(
+                            state = rememberUpdatedMarkerState(position = targetLatLng),
+                            title = "Round ${round.roundNumber}: ${round.spot.name}",
+                            icon = BitmapDescriptorFactory.defaultMarker(BitmapDescriptorFactory.HUE_RED)
+                        )
+                        Polyline(
+                            points = listOf(guessLatLng, targetLatLng),
+                            color = MaterialTheme.colorScheme.primary,
+                            width = 8f
+                        )
+                    }
+                }
+            }
+
+            rounds.forEach { round ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween

@@ -24,7 +24,17 @@ import wpics.campusguessr.data.repository.CampusSpotRepository
 import wpics.campusguessr.sensor.LocationClient
 import wpics.campusguessr.sensor.MotionSensing
 import wpics.campusguessr.sensor.MotionState
-
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.BitmapDescriptorFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.android.gms.maps.model.LatLngBounds
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.Polyline
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.google.maps.android.compose.rememberUpdatedMarkerState
 enum class GamePhase {
     IDLE,
     PLAYING,
@@ -35,6 +45,8 @@ enum class GamePhase {
 data class RoundSummary(
     val roundNumber: Int,
     val spot: CampusSpot,
+    val guessLat: Double,
+    val guessLng: Double,
     val distanceMeters: Double,
     val score: Int,
     val submissionType: SubmissionType,
@@ -202,6 +214,8 @@ class DashboardViewModel(
         val summary = RoundSummary(
             roundNumber = game.currentRoundIndex + 1,
             spot = spot,
+            guessLat = userLat,
+            guessLng = userLng,
             distanceMeters = distanceMeters,
             score = score,
             submissionType = submissionType,
