@@ -46,7 +46,7 @@ fun PrivacyScreen(modifier: Modifier = Modifier) {
 
         PrivacyCard(
             title = "On-Device Storage Only",
-            body = "Guess history (spot name, distance, score, submission type, vehicle flag, timestamp) is saved locally in a private database, you can view the saved data any time in the History screen. \nTheme and auto-submit toggles are stored in Preferences DataStore. You can clear all history at any time from the History tab."
+            body = "Guess history (location name, distance, score, submission type, vehicle flag, timestamp) is saved on device. You can both view and clear the data in the History screen. \nTheme and auto-submit toggles are stored in Preferences DataStore. "
         )
     }
 }

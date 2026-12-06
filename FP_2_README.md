@@ -1,5 +1,9 @@
 # CampusGuessr
 
+## VIDEO IN CASE THE MP4 DOESN'T WORK
+So, for some reason the video seems to not work when I try to view it on some devices so here is a link to the video in google drive:
+https://drive.google.com/file/d/1wZqLE79OgSwmjdoNNWIkwtPTEQztUtbO/view?usp=sharing
+
 ## Team Members and Contributions
 Team of two: **Thanh Ho** and **David Peterson**
 
