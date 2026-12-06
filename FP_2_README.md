@@ -11,7 +11,9 @@ Team of two: **Thanh Ho** and **David Peterson**
 * **Thanh Ho:** Adaptive 5-tab navigation shell (`NavigationSuiteScaffold`), linear acceleration stillness and compass sensing (`MotionSensing`), Context Logic and Privacy by Design screens, Settings screen with configurable auto-submit delay slider, Google Maps and Nearby Street View Perimeter Mode (`PerimeterSpotGenerator`), rotation state preservation, and permission error handling with Android App Settings redirect.
 
 ## How CampusGuessr Fits Ubiquitous Computing
-CampusGuessr moves gameplay off the screen and into physical space so WPI students, incoming freshmen, and visitors learn campus and nearby surroundings by walking instead of staring at a static map. Rather than requiring constant button taps, the app relies on implicit physical context: GPS position and speed evaluate guesses and flag vehicle travel, linear acceleration detects when a player arrives and stands still to trigger hands-free Smart Auto-Submit, and a foreground service keeps sensing active in the periphery while the phone stays locked in the player's pocket. This reduces screen distraction while walking outdoors and turns everyday movement into the primary input mechanism.
+CampusGuessr moves gameplay off the screen and into physical space so WPI students, incoming freshmen, and visitors learn campus and nearby surroundings by walking instead of staring at a static map. 
+Rather than requiring constant button taps, the app relies on implicit physical context: GPS position and speed evaluate guesses and flag vehicle travel, linear acceleration detects when a player arrives and stands still to trigger hands-free Smart Auto-Submit, and a foreground service keeps sensing active in the periphery while the phone stays locked in the player's pocket. 
+This reduces screen distraction while walking outdoors and turns everyday movement into the primary input mechanism.
 
 ## How Sensors Assist the User
 * **Hands-Free Guess Submission:** Combining GPS fixes with linear acceleration stillness lets players walk to a landmark, stop, and have their guess submitted automatically without unlocking or tapping the screen.
@@ -83,7 +85,7 @@ This project uses one Google Cloud API key stored in `local.properties` (include
 ### False Alarms, Misses, and Future Improvements
 * **False Alarms:** Stopping at a traffic light or tying a shoe with Smart Auto-Submit enabled can trigger an unintended submission if the delay is short. Brief GPS multipath jumps near tall brick buildings can momentarily spike speed above 7.5 m/s.
 * **Misses:** Hand tremor while holding the phone can prevent the stillness timer from reaching the threshold. In rural or pedestrian-only areas without Google Street View coverage, Nearby Mode may find fewer than 3 spots at smaller radii.
-* **With More Time:** Require sustained speed above 7.5 m/s for 3 consecutive seconds before flagging vehicle travel, fuse gyroscope angular velocity with linear acceleration for steadier in-hand stillness detection, and expand the local WPI landmark dataset.
+* **With More Time:** Require sustained speed above 7.5 m/s for 3 consecutive seconds before flagging vehicle travel, fuse gyroscope angular velocity and GPS data with linear acceleration for steadier in-hand stillness detection, and expand the local WPI landmark dataset.
 
 ## What Changed Since FP_1
 * **Google Maps Integration:** Added interactive `GoogleMap` views to `RoundResultCard` and `GameSummaryCard` with guess pins, target pins, and distance polylines.
