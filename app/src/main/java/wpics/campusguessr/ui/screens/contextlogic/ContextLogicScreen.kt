@@ -43,41 +43,42 @@ fun ContextLogicScreen(modifier: Modifier = Modifier) {
         )
         LogicSectionCard(
             title = "Smart Auto-Submit",
-            body = "Computes the 3D magnitude of TYPE_LINEAR_ACCELERATION. " +
-                    "When acceleration stays below 0.35 m/s² for the configured delay (1s to 30s, default 10s in Settings) and Smart Auto-Submit is enabled, " +
-                    "the round submits automatically and resets the timer."
+            body = "Computes the 3D magnitude of TYPE_LINEAR_ACCELERATION (with a high-pass gravity-filtered TYPE_ACCELEROMETER fallback). " +
+                    "When acceleration stays below 0.95 m/s² for the configured delay (1s to 30s, default 10s in Settings) and Smart Auto-Submit is enabled, " +
+                    "GameSessionManager submits the active round automatically even while on another tab or with the screen locked."
         )
 
         LogicSectionCard(
             title = "GPS Accuracy & Vehicle Detection",
-            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds." +
-                    " Accuracy is grouped into Good (<10m), Okay (10m to 20m), and Poor (>20m) tiers on the Dashboard. " +
+            body = "FusedLocationProviderClient streams high-accuracy GPS updates every 2 seconds. " +
+                    "Accuracy is grouped into Good (<10m), Okay (10m to 20m), and Poor (>20m) tiers on the Dashboard. " +
                     "If instantaneous speed exceeds 7.5 m/s during a round, a vehicle flag is attached and saved in Room."
         )
 
         LogicSectionCard(
-            title = "Orientation & Live Sensor Readouts",
-            body = "Uses TYPE_ROTATION_VECTOR smoothed with a circular low-pass filter (alpha = 0.15) to avoid 359° to 0° jumps, " +
-                    "adjusted to true north via GeomagneticField. Live compass heading, speed, and linear acceleration are shown on the Dashboard during active rounds."
+            title = "10-Second Compass Hint & Orientation",
+            body = "Uses TYPE_ROTATION_VECTOR remapped for portrait/landscape orientation and smoothed with a circular low-pass filter (alpha = 0.15) to avoid 359° to 0° jumps, " +
+                    "adjusted to true north via GeomagneticField declination. Activating the Compass Hint fuses your live heading with the GPS bearing to the target landmark " +
+                    "for 10 seconds, attaches a Hint Used flag to the round in Room, and applies a 0.9x score multiplier."
         )
 
         LogicSectionCard(
             title = "Game Modes, 2D Photo Viewer & Street View",
-            body = "WPI Campus Mode uses 2D touch-pannable landmark photos with a full-screen viewer." +
-                    "Nearby Street View Mode queries the Google Street View Metadata endpoint (source=outdoor) around your current location within a 150m to 600m radius, snaps targets to public roads, and generates interactive 360° panoramas ."
+            body = "WPI Campus Mode uses 2D touch-pannable landmark photos with a full-screen viewer. " +
+                    "Nearby Street View Mode queries the Google Street View Metadata endpoint (source=outdoor) around your current location within a 150m to 600m radius, snaps targets to public roads, and loads interactive 360° panoramas."
         )
 
         LogicSectionCard(
             title = "Exponential Scoring & Map Results",
             body = "Guesses within ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m receive the full ${GameConfig.MAX_SCORE} points, " +
-                    "decreasing exponentially beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m. " +
+                    "decreasing exponentially beyond ${GameConfig.FULL_SCORE_RADIUS_M.toInt()}m (multiplied by 0.9x if the 10-second Compass Hint was used). " +
                     "Round results and the 3-round summary display interactive Google Maps with guess pins, target pins, and distance polylines."
         )
 
         LogicSectionCard(
             title = "Foreground Service Lifecycle",
-            body = "CampusTrackingService runs with foregroundServiceType=\"location\" so GPS and acceleration tracking continue while you walk with the screen locked. " +
-                    "A persistent notification shows active round progress and stops automatically after the final round."
+            body = "CampusTrackingService runs with foregroundServiceType=\"location\" strictly during active rounds, coordinated by GameSessionManager so GPS, vehicle speed checks, and stillness tracking continue while you walk with the screen locked. " +
+                    "The ongoing notification reflects your live Settings delay and round flags, opens the Dashboard when tapped, and stops automatically between rounds and when the game finishes."
         )
     }
 }

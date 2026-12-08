@@ -1,3 +1,4 @@
+// David Peterson + Thanh Ho
 package wpics.campusguessr.data.local
 
 import androidx.room.Entity
@@ -17,5 +18,6 @@ data class GuessHistoryEntity(
     val distanceMeters: Double,
     val score: Int,
     val submissionType: SubmissionType,
-    val vehicleFlagged: Boolean
+    val vehicleFlagged: Boolean,
+    val hintUsed: Boolean = false
 )

@@ -89,7 +89,8 @@ class CampusTrackingService : Service() {
                     thresholdSeconds = prefs.stillnessThresholdSeconds.coerceAtLeast(1),
                     stillSeconds = motion.stillDurationSeconds,
                     hasGpsFix = loc.latitude != null && loc.longitude != null,
-                    vehicleFlagged = loc.vehicleDetectedFlag
+                    vehicleFlagged = loc.vehicleDetectedFlag,
+                    hintUsed = game.hintUsedInRound
                 )
 
                 if (!ensureForeground(initialText)) {
@@ -141,7 +142,8 @@ class CampusTrackingService : Service() {
                         thresholdSeconds = prefs.stillnessThresholdSeconds.coerceAtLeast(1),
                         stillSeconds = motion.stillDurationSeconds,
                         hasGpsFix = loc.latitude != null && loc.longitude != null,
-                        vehicleFlagged = loc.vehicleDetectedFlag
+                        vehicleFlagged = loc.vehicleDetectedFlag,
+                        hintUsed = game.hintUsedInRound
                     )
                 }
             }
@@ -165,20 +167,24 @@ class CampusTrackingService : Service() {
         thresholdSeconds: Int,
         stillSeconds: Float,
         hasGpsFix: Boolean,
-        vehicleFlagged: Boolean
+        vehicleFlagged: Boolean,
+        hintUsed: Boolean
     ): String {
         val roundLabel = "Round $roundNumber / $totalRounds"
-        val vehicleSuffix = if (vehicleFlagged) " | Vehicle flagged" else ""
+        val flagsSuffix = buildString {
+            if (hintUsed) append(" | Hint (0.9x)")
+            if (vehicleFlagged) append(" | Vehicle flagged")
+        }
 
         if (!hasGpsFix) {
-            return "$roundLabel | Waiting for GPS fix...$vehicleSuffix"
+            return "$roundLabel | Waiting for GPS fix...$flagsSuffix"
         }
 
         return if (isSmartSubmitEnabled) {
             val clampedSec = stillSeconds.toInt().coerceIn(0, thresholdSeconds)
-            "$roundLabel | Auto-submit: $clampedSec / ${thresholdSeconds}s$vehicleSuffix"
+            "$roundLabel | Auto-submit: $clampedSec / ${thresholdSeconds}s$flagsSuffix"
         } else {
-            "$roundLabel | GPS active (Manual submit)$vehicleSuffix"
+            "$roundLabel | GPS active (Manual submit)$flagsSuffix"
         }
     }
 
@@ -191,7 +197,8 @@ class CampusTrackingService : Service() {
                     distanceMeters = 14.2,
                     score = 5000,
                     submissionType = SubmissionType.DEBUG_SIMULATED,
-                    vehicleFlagged = false
+                    vehicleFlagged = false,
+                    hintUsed = false
                 )
             )
             isSimulatingTrigger = false

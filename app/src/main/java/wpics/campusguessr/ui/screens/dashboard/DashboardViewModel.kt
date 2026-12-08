@@ -31,7 +31,8 @@ data class RoundSummary(
     val distanceMeters: Double,
     val score: Int,
     val submissionType: SubmissionType,
-    val vehicleFlagged: Boolean
+    val vehicleFlagged: Boolean,
+    val hintUsed: Boolean = false
 )
 
 data class LocationUiState(
@@ -49,12 +50,19 @@ data class GameUiState(
     val spots: List<CampusSpot> = emptyList(),
     val currentRoundIndex: Int = 0,
     val completedRounds: List<RoundSummary> = emptyList(),
-    val showCompassHint: Boolean = false,
+    val hintUsedInRound: Boolean = false,
+    val hintRemainingSeconds: Int = 0,
     val isGeneratingSpots: Boolean = false,
     val generationError: String? = null
 ) {
     val currentSpot: CampusSpot?
         get() = spots.getOrNull(currentRoundIndex)
+
+    val isCompassHintActive: Boolean
+        get() = hintRemainingSeconds > 0
+
+    val showCompassHint: Boolean
+        get() = isCompassHintActive
 
     val totalScore: Int
         get() = completedRounds.sumOf { it.score }
@@ -112,8 +120,12 @@ class DashboardViewModel(
         sessionManager.returnToMenu()
     }
 
+    fun activateCompassHint() {
+        sessionManager.activateCompassHint()
+    }
+
     fun toggleCompassHint() {
-        sessionManager.toggleCompassHint()
+        sessionManager.activateCompassHint()
     }
 
     fun submitGuess(submissionType: SubmissionType = SubmissionType.MANUAL) {

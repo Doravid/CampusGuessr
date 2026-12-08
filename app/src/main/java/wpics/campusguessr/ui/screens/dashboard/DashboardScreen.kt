@@ -10,8 +10,11 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -63,8 +66,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -96,6 +104,7 @@ import wpics.campusguessr.data.local.SubmissionType
 import android.os.Build
 import wpics.campusguessr.sensor.MotionState
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import com.google.maps.android.ktx.MapsExperimentalFeature
 
@@ -119,6 +128,11 @@ fun DashboardScreen(
     var showFullScreenImage by rememberSaveable { mutableStateOf(false) }
     var selectedMode by rememberSaveable { mutableStateOf(GameMode.CAMPUS) }
     var nearbyRadiusMeters by rememberSaveable { mutableIntStateOf(300) }
+    var isMapTouched by remember { mutableStateOf(false) }
+
+    LaunchedEffect(gameState.phase) {
+        isMapTouched = false
+    }
 
     val hasNotificationPermission: () -> Boolean = {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -301,7 +315,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        ,
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -343,6 +357,14 @@ fun DashboardScreen(
                     LocationAccuracyCard(locationState = locationState, motionState = motionState)
 
                     val hasFix = locationState.latitude != null && locationState.longitude != null
+                    CompassHintSection(
+                        hasFix = hasFix,
+                        hintUsedInRound = gameState.hintUsedInRound,
+                        hintRemainingSeconds = gameState.hintRemainingSeconds,
+                        relativeDirection = motionState.relativeDirection,
+                        onActivateHint = { viewModel.activateCompassHint() }
+                    )
+
                     Button(
                         onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
                         enabled = hasFix,
@@ -357,6 +379,7 @@ fun DashboardScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState(), enabled = !isMapTouched)
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -422,6 +445,7 @@ fun DashboardScreen(
                                             .fillMaxWidth()
                                             .height(300.dp)
                                             .clip(MaterialTheme.shapes.small)
+                                            .lockScrollOnTouch { isMapTouched = it }
                                     )
                                 }
                             } else if (imageResId != null) {
@@ -469,6 +493,14 @@ fun DashboardScreen(
                                 LocationAccuracyCard(locationState = locationState, motionState = motionState)
 
                                 val hasFix = locationState.latitude != null && locationState.longitude != null
+                                CompassHintSection(
+                                    hasFix = hasFix,
+                                    hintUsedInRound = gameState.hintUsedInRound,
+                                    hintRemainingSeconds = gameState.hintRemainingSeconds,
+                                    relativeDirection = motionState.relativeDirection,
+                                    onActivateHint = { viewModel.activateCompassHint() }
+                                )
+
                                 Button(
                                     onClick = { viewModel.submitGuess(SubmissionType.MANUAL) },
                                     enabled = hasFix,
@@ -488,6 +520,7 @@ fun DashboardScreen(
                                 summary = lastRound,
                                 isFinalRound = isFinalRound,
                                 isLandscape = isLandscape,
+                                onMapTouchChanged = { isMapTouched = it },
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 onNextClick = {
                                     viewModel.advanceRound()
@@ -500,6 +533,7 @@ fun DashboardScreen(
                         GameSummaryCard(
                             gameState = gameState,
                             isLandscape = isLandscape,
+                            onMapTouchChanged = { isMapTouched = it },
                             modifier = Modifier.padding(horizontal = 16.dp),
                             onPlayAgainClick = {
                                 launchSelectedGame()
@@ -900,6 +934,7 @@ private fun RoundResultCard(
     isFinalRound: Boolean,
     isLandscape: Boolean,
     onNextClick: () -> Unit,
+    onMapTouchChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val guessLatLng = remember(summary.guessLat, summary.guessLng) {
@@ -929,7 +964,9 @@ private fun RoundResultCard(
 
     val mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
         GoogleMap(
-            modifier = mapModifier.clip(MaterialTheme.shapes.medium),
+            modifier = mapModifier
+                .clip(MaterialTheme.shapes.medium)
+                .lockScrollOnTouch(onMapTouchChanged),
             cameraPositionState = cameraPositionState,
             uiSettings = MapUiSettings(zoomControlsEnabled = true),
             onMapLoaded = { mapLoaded = true }
@@ -947,7 +984,7 @@ private fun RoundResultCard(
             Polyline(
                 points = listOf(guessLatLng, targetLatLng),
                 color = MaterialTheme.colorScheme.primary,
-                width = 7f
+                width = 8f
             )
         }
     }
@@ -980,6 +1017,14 @@ private fun RoundResultCard(
                 text = "Submission: ${summary.submissionType.name}",
                 style = MaterialTheme.typography.bodySmall
             )
+            if (summary.hintUsed) {
+                Text(
+                    text = "Compass Hint Used: 0.9x score multiplier applied.",
+                    color = MaterialTheme.colorScheme.tertiary,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
             if (summary.vehicleFlagged) {
                 Text(
                     text = "Flagged: Vehicle speed exceeded 7.5 m/s during this round.",
@@ -1024,6 +1069,7 @@ private fun GameSummaryCard(
     isLandscape: Boolean,
     onPlayAgainClick: () -> Unit,
     onChangeModeClick: () -> Unit,
+    onMapTouchChanged: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val rounds = gameState.completedRounds
@@ -1056,7 +1102,9 @@ private fun GameSummaryCard(
 
     val mapContent: @Composable (Modifier) -> Unit = { mapModifier ->
         GoogleMap(
-            modifier = mapModifier.clip(MaterialTheme.shapes.medium),
+            modifier = mapModifier
+                .clip(MaterialTheme.shapes.medium)
+                .lockScrollOnTouch(onMapTouchChanged),
             cameraPositionState = cameraPositionState,
             uiSettings = MapUiSettings(zoomControlsEnabled = true),
             onMapLoaded = { mapLoaded = true }
@@ -1108,7 +1156,7 @@ private fun GameSummaryCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${round.roundNumber}. ${round.spot.name}",
+                        text = "${round.roundNumber}. ${round.spot.name}${if (round.hintUsed) " (Hint 0.9x)" else ""}",
                         style = MaterialTheme.typography.bodyMedium
                     )
                     Text(
@@ -1156,3 +1204,194 @@ private fun GameSummaryCard(
         }
     }
 }
+
+@Composable
+private fun CompassHintSection(
+    hasFix: Boolean,
+    hintUsedInRound: Boolean,
+    hintRemainingSeconds: Int,
+    relativeDirection: Float?,
+    onActivateHint: () -> Unit
+) {
+    when {
+        !hintUsedInRound -> {
+            OutlinedButton(
+                onClick = onActivateHint,
+                enabled = hasFix,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (hasFix) {
+                        "Compass Hint (10s • 0.9x Score)"
+                    } else {
+                        "Compass Hint (Waiting for GPS...)"
+                    }
+                )
+            }
+        }
+
+        hintRemainingSeconds > 0 -> {
+            val guidanceText = if (relativeDirection == null) {
+                "Calibrating compass..."
+            } else {
+                val absAngle = abs(relativeDirection)
+                when {
+                    absAngle <= 15f -> "Straight ahead!"
+                    absAngle >= 165f -> "Behind you (${absAngle.roundToInt()}°)"
+                    relativeDirection > 0f -> "Turn right ${relativeDirection.roundToInt()}°"
+                    else -> "Turn left ${absAngle.roundToInt()}°"
+                }
+            }
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Compass Hint (0.9x Score)",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        Surface(
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = "${hintRemainingSeconds}s left",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompassNeedleDial(
+                            relativeDirection = relativeDirection ?: 0f,
+                            isAligned = relativeDirection != null && abs(relativeDirection) <= 15f,
+                            modifier = Modifier.size(56.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = guidanceText,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                            Text(
+                                text = "Rotate until the arrow points straight up toward the top of your phone.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        else -> {
+            Surface(
+                shape = MaterialTheme.shapes.small,
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "HINT USED",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Text(
+                        text = "0.9x Score Multiplier Active",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompassNeedleDial(
+    relativeDirection: Float,
+    isAligned: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val ringColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.35f)
+    val arrowColor = if (isAligned) Color(0xFF2E7D32) else MaterialTheme.colorScheme.primary
+
+    Canvas(modifier = modifier) {
+        val radius = size.minDimension / 2f
+        drawCircle(
+            color = ringColor,
+            radius = radius - 2.dp.toPx(),
+            style = Stroke(width = 2.dp.toPx())
+        )
+        // Top reference notch (phone forward direction)
+        drawLine(
+            color = ringColor,
+            start = Offset(center.x, 2.dp.toPx()),
+            end = Offset(center.x, 8.dp.toPx()),
+            strokeWidth = 2.dp.toPx()
+        )
+
+        rotate(degrees = relativeDirection, pivot = center) {
+            val tipY = center.y - radius * 0.68f
+            val tailY = center.y + radius * 0.52f
+            val wingHalfWidth = radius * 0.28f
+            val wingY = center.y - radius * 0.22f
+
+            drawLine(
+                color = arrowColor,
+                start = Offset(center.x, tailY),
+                end = Offset(center.x, tipY + 4.dp.toPx()),
+                strokeWidth = 3.5.dp.toPx()
+            )
+
+            val headPath = Path().apply {
+                moveTo(center.x, tipY)
+                lineTo(center.x - wingHalfWidth, wingY)
+                lineTo(center.x + wingHalfWidth, wingY)
+                close()
+            }
+            drawPath(path = headPath, color = arrowColor)
+        }
+    }
+}
+
+private fun Modifier.lockScrollOnTouch(onTouchChanged: (Boolean) -> Unit): Modifier =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            onTouchChanged(true)
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                onTouchChanged(false)
+            }
+        }
+    }

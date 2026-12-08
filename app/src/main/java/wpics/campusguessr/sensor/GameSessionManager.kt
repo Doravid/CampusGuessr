@@ -39,16 +39,18 @@ import wpics.campusguessr.ui.screens.dashboard.GamePhase
 import wpics.campusguessr.ui.screens.dashboard.GameUiState
 import wpics.campusguessr.ui.screens.dashboard.LocationUiState
 import wpics.campusguessr.ui.screens.dashboard.RoundSummary
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.math.roundToInt
 
 /**
- * Single source of truth for active game rounds, sensor/GPS state, user preferences,
- * and foreground service lifecycle across all screens and background execution.
+ * Single source of truth for active game rounds, sensor/GPS state, 10s compass hints,
+ * user preferences, and foreground service lifecycle across all screens and background execution.
  */
 class GameSessionManager private constructor(context: Context) {
 
     companion object {
         const val VEHICLE_SPEED_THRESHOLD_MPS = 7.5f
+        const val COMPASS_HINT_DURATION_SECONDS = 10
+        const val COMPASS_HINT_SCORE_MULTIPLIER = 0.9
 
         @Volatile
         private var INSTANCE: GameSessionManager? = null
@@ -91,6 +93,7 @@ class GameSessionManager private constructor(context: Context) {
 
     private var locationJob: Job? = null
     private var stillnessTickerJob: Job? = null
+    private var hintCountdownJob: Job? = null
     private val submitLock = Any()
 
     init {
@@ -124,7 +127,16 @@ class GameSessionManager private constructor(context: Context) {
 
     fun hasFineLocationPermission(): Boolean = locationClient.hasFineLocationPermission()
 
-
+    fun hasNotificationPermission(): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                appContext,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
+        }
+    }
 
     fun onPhotoDrag(deltaX: Float, photoWidth: Float) {
         motionSensing.onPhotoDrag(deltaX, photoWidth)
@@ -166,12 +178,46 @@ class GameSessionManager private constructor(context: Context) {
         _locationState.update { it.copy(isTracking = false) }
     }
 
+    private fun cancelCompassHintTimer() {
+        hintCountdownJob?.cancel()
+        hintCountdownJob = null
+        if (_gameState.value.hintRemainingSeconds != 0) {
+            _gameState.update { it.copy(hintRemainingSeconds = 0) }
+        }
+    }
+
+    fun activateCompassHint() {
+        val current = _gameState.value
+        val loc = _locationState.value
+        if (current.phase != GamePhase.PLAYING) return
+        if (current.hintUsedInRound) return
+        if (loc.latitude == null || loc.longitude == null) return
+
+        syncCompassTarget()
+        hintCountdownJob?.cancel()
+
+        _gameState.update {
+            it.copy(
+                hintUsedInRound = true,
+                hintRemainingSeconds = COMPASS_HINT_DURATION_SECONDS
+            )
+        }
+
+        hintCountdownJob = sessionScope.launch {
+            for (remaining in (COMPASS_HINT_DURATION_SECONDS - 1) downTo 0) {
+                delay(1_000L)
+                if (_gameState.value.phase != GamePhase.PLAYING) break
+                _gameState.update { it.copy(hintRemainingSeconds = remaining) }
+            }
+        }
+    }
+
     private fun beginActiveRoundTracking() {
         motionSensing.start()
         if (stillnessTickerJob?.isActive != true) {
             stillnessTickerJob = sessionScope.launch {
                 while (isActive) {
-                    delay(250L.milliseconds)
+                    delay(250L)
                     if (_gameState.value.phase == GamePhase.PLAYING) {
                         motionSensing.refreshStillnessElapsed()
                     }
@@ -184,6 +230,7 @@ class GameSessionManager private constructor(context: Context) {
     }
 
     private fun endActiveRoundTracking() {
+        cancelCompassHintTimer()
         stillnessTickerJob?.cancel()
         stillnessTickerJob = null
         motionSensing.stop()
@@ -194,7 +241,7 @@ class GameSessionManager private constructor(context: Context) {
     }
 
     private fun startTrackingServiceIfPermitted() {
-        if (!hasFineLocationPermission()) return
+        if (!hasFineLocationPermission() || !hasNotificationPermission()) return
         val game = _gameState.value
         if (game.phase != GamePhase.PLAYING) return
 
@@ -216,6 +263,7 @@ class GameSessionManager private constructor(context: Context) {
     }
 
     fun startNewGame() {
+        cancelCompassHintTimer()
         val roundSpots = spotRepository.getRandomRoundSpots(GameConfig.ROUNDS_PER_GAME)
         motionSensing.resetPan()
         motionSensing.resetStillness()
@@ -225,7 +273,8 @@ class GameSessionManager private constructor(context: Context) {
             spots = roundSpots,
             currentRoundIndex = 0,
             completedRounds = emptyList(),
-            showCompassHint = false,
+            hintUsedInRound = false,
+            hintRemainingSeconds = 0,
             isGeneratingSpots = false,
             generationError = null
         )
@@ -237,12 +286,13 @@ class GameSessionManager private constructor(context: Context) {
         onStarted: () -> Unit = {}
     ) {
         if (_gameState.value.isGeneratingSpots) return
+        cancelCompassHintTimer()
         startLocationTracking()
         sessionScope.launch {
             _gameState.update {
                 it.copy(isGeneratingSpots = true, generationError = null)
             }
-            val fix = withTimeoutOrNull(15_000L.milliseconds) {
+            val fix = withTimeoutOrNull(15_000L) {
                 locationState.first { it.latitude != null && it.longitude != null }
             }
             val lat = fix?.latitude
@@ -301,7 +351,8 @@ class GameSessionManager private constructor(context: Context) {
                 spots = spots,
                 currentRoundIndex = 0,
                 completedRounds = emptyList(),
-                showCompassHint = false,
+                hintUsedInRound = false,
+                hintRemainingSeconds = 0,
                 isGeneratingSpots = false,
                 generationError = null
             )
@@ -321,10 +372,6 @@ class GameSessionManager private constructor(context: Context) {
         _gameState.value = GameUiState()
     }
 
-    fun toggleCompassHint() {
-        _gameState.update { it.copy(showCompassHint = !it.showCompassHint) }
-    }
-
     fun submitGuess(submissionType: SubmissionType = SubmissionType.MANUAL) {
         val summary: RoundSummary
         val historyEntry: GuessHistoryEntity
@@ -340,7 +387,13 @@ class GameSessionManager private constructor(context: Context) {
             val results = FloatArray(1)
             Location.distanceBetween(userLat, userLng, spot.targetLat, spot.targetLng, results)
             val distanceMeters = results[0].toDouble()
-            val score = GameConfig.calculateScore(distanceMeters)
+            val rawScore = GameConfig.calculateScore(distanceMeters)
+            val hintUsed = game.hintUsedInRound
+            val score = if (hintUsed) {
+                (rawScore * COMPASS_HINT_SCORE_MULTIPLIER).roundToInt()
+            } else {
+                rawScore
+            }
             val vehicleFlagged = loc.vehicleDetectedFlag
 
             summary = RoundSummary(
@@ -351,7 +404,8 @@ class GameSessionManager private constructor(context: Context) {
                 distanceMeters = distanceMeters,
                 score = score,
                 submissionType = submissionType,
-                vehicleFlagged = vehicleFlagged
+                vehicleFlagged = vehicleFlagged,
+                hintUsed = hintUsed
             )
 
             historyEntry = GuessHistoryEntity(
@@ -359,13 +413,15 @@ class GameSessionManager private constructor(context: Context) {
                 distanceMeters = distanceMeters,
                 score = score,
                 submissionType = submissionType,
-                vehicleFlagged = vehicleFlagged
+                vehicleFlagged = vehicleFlagged,
+                hintUsed = hintUsed
             )
 
             _gameState.update { current ->
                 current.copy(
                     phase = GamePhase.ROUND_RESULT,
-                    completedRounds = current.completedRounds + summary
+                    completedRounds = current.completedRounds + summary,
+                    hintRemainingSeconds = 0
                 )
             }
         }
@@ -378,6 +434,7 @@ class GameSessionManager private constructor(context: Context) {
     }
 
     fun advanceRound() {
+        cancelCompassHintTimer()
         val game = _gameState.value
         val nextIndex = game.currentRoundIndex + 1
         motionSensing.resetPan()
@@ -389,13 +446,19 @@ class GameSessionManager private constructor(context: Context) {
                 it.copy(
                     phase = GamePhase.PLAYING,
                     currentRoundIndex = nextIndex,
-                    showCompassHint = false
+                    hintUsedInRound = false,
+                    hintRemainingSeconds = 0
                 )
             }
             beginActiveRoundTracking()
         } else {
             endActiveRoundTracking()
-            _gameState.update { it.copy(phase = GamePhase.GAME_SUMMARY) }
+            _gameState.update {
+                it.copy(
+                    phase = GamePhase.GAME_SUMMARY,
+                    hintRemainingSeconds = 0
+                )
+            }
         }
     }
 
