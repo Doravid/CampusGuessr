@@ -1,16 +1,15 @@
 package wpics.campusguessr.sensor
 
-// Accelerometer (10s stillness), Gyroscope (pan offset), Compass (azimuth)
+// Accelerometer (configurable stillness), Gyroscope (pan offset), Compass (azimuth)
 
 import android.content.Context
+import android.hardware.GeomagneticField
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
-import android.hardware.GeomagneticField
 import android.location.Location
 import android.os.SystemClock
-
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +41,8 @@ class MotionSensing(context: Context) : SensorEventListener {
     private val linearAcceleration =
         sensorManager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
 
+    private var isListening = false
+
     // Observable sensor state
     private val _motionState = MutableStateFlow(MotionState())
     val motionState: StateFlow<MotionState> = _motionState.asStateFlow()
@@ -62,7 +63,8 @@ class MotionSensing(context: Context) : SensorEventListener {
 
     // Stillness detection
     private val stillnessThreshold = 0.95f
-    private val stillnessDurationRequired = 10f
+    @Volatile
+    var stillnessDurationRequired: Float = 10f
     private var stillnessStartTime = 0L
 
     // Sensor availability
@@ -75,10 +77,11 @@ class MotionSensing(context: Context) : SensorEventListener {
     val hasLinearAcceleration: Boolean
         get() = linearAcceleration != null
 
-    /**
-     * Start listening to all available sensors.
-     */
+
     fun start() {
+        if (isListening) return
+        isListening = true
+
         gyroscope?.let {
             sensorManager.registerListener(
                 this, it, SensorManager.SENSOR_DELAY_GAME
@@ -100,17 +103,15 @@ class MotionSensing(context: Context) : SensorEventListener {
         lastGyroTimestamp = 0L
     }
 
-    /**
-     * Stop listening when the game is no longer active.
-     */
+
     fun stop() {
+        if (!isListening) return
+        isListening = false
         sensorManager.unregisterListener(this)
         lastGyroTimestamp = 0L
     }
 
-    /**
-     * Update the current and target locations.
-     */
+
     fun updateLocations(
         current: Location?,
         target: Location?
@@ -125,7 +126,6 @@ class MotionSensing(context: Context) : SensorEventListener {
         event ?: return
 
         when (event.sensor.type) {
-
             Sensor.TYPE_GYROSCOPE -> {
                 processGyroscope(event)
             }
@@ -141,15 +141,10 @@ class MotionSensing(context: Context) : SensorEventListener {
     }
 
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
-        // Not required for current implementation.
+
     }
 
-    // --------------------------------------------------
-    // 1. GYROSCOPE: Horizontal photo panning
-    // --------------------------------------------------
-
     private fun processGyroscope(event: SensorEvent) {
-
         val timestamp = event.timestamp
 
         if (lastGyroTimestamp == 0L) {
@@ -162,8 +157,6 @@ class MotionSensing(context: Context) : SensorEventListener {
 
         lastGyroTimestamp = timestamp
 
-        // Z-axis = rotation around the device's perpendicular axis
-        // (appropriate for a phone held upright in portrait).
         val angularVelocityZ = event.values[1]
 
         // Integrate angular velocity over elapsed time.
@@ -182,23 +175,15 @@ class MotionSensing(context: Context) : SensorEventListener {
         )
     }
 
-    /**
-     * Reset the photo to its initial position.
-     */
+
     fun resetPan() {
         _motionState.value = _motionState.value.copy(
             panOffset = 0f
         )
     }
 
-    /**
-     * Touch-drag fallback when gyroscope is unavailable.
-     *
-     * deltaX: horizontal drag distance in pixels.
-     * photoWidth: width of the photo in pixels.
-     */
-    fun onPhotoDrag(deltaX: Float, photoWidth: Float) {
 
+    fun onPhotoDrag(deltaX: Float, photoWidth: Float) {
         if (photoWidth <= 0f) return
 
         val normalizedDelta = (deltaX / photoWidth) * 2f
@@ -212,12 +197,7 @@ class MotionSensing(context: Context) : SensorEventListener {
         )
     }
 
-    // --------------------------------------------------
-    // 2. COMPASS: Azimuth and relative target direction
-    // --------------------------------------------------
-
     private fun processCompass(event: SensorEvent) {
-
         SensorManager.getRotationMatrixFromVector(
             rotationMatrix,
             event.values
@@ -261,7 +241,6 @@ class MotionSensing(context: Context) : SensorEventListener {
      * and the bearing from the current location to the target.
      */
     private fun updateRelativeDirection() {
-
         val current = currentLocation ?: return
         val target = targetLocation ?: return
         val azimuth = filteredAzimuth ?: return
@@ -287,8 +266,6 @@ class MotionSensing(context: Context) : SensorEventListener {
         _motionState.value = _motionState.value.copy(
             relativeDirection = relativeAngle
         )
-
-
     }
 
     private fun normalize360(angle: Float): Float {
@@ -299,12 +276,7 @@ class MotionSensing(context: Context) : SensorEventListener {
         return ((angle + 180f) % 360f + 360f) % 360f - 180f
     }
 
-    // --------------------------------------------------
-    // 3. LINEAR ACCELERATION: Stillness detection
-    // --------------------------------------------------
-
     private fun processLinearAcceleration(event: SensorEvent) {
-
         val x = event.values[0]
         val y = event.values[1]
         val z = event.values[2]
@@ -317,7 +289,6 @@ class MotionSensing(context: Context) : SensorEventListener {
         val now = SystemClock.elapsedRealtimeNanos()
 
         if (magnitude < stillnessThreshold) {
-
             // Start timer when stillness is first detected.
             if (stillnessStartTime == 0L) {
                 stillnessStartTime = now
@@ -333,9 +304,7 @@ class MotionSensing(context: Context) : SensorEventListener {
                 isStillFor10Seconds =
                     elapsedSeconds >= stillnessDurationRequired
             )
-
         } else {
-
             // Movement detected: reset consecutive stillness timer.
             stillnessStartTime = 0L
 
@@ -346,6 +315,21 @@ class MotionSensing(context: Context) : SensorEventListener {
                 isStillFor10Seconds = false
             )
         }
+    }
+
+    /**
+     * Keeps stillness duration advancing smoothly even if the OS or emulator
+     * throttles/batches identical 0 m/s² sensor events while motionless or screen-off.
+     */
+    fun refreshStillnessElapsed() {
+        val start = stillnessStartTime
+        if (!isListening || start == 0L || !_motionState.value.isStationary) return
+
+        val elapsedSeconds = (SystemClock.elapsedRealtimeNanos() - start) / 1_000_000_000f
+        _motionState.value = _motionState.value.copy(
+            stillDurationSeconds = elapsedSeconds,
+            isStillFor10Seconds = elapsedSeconds >= stillnessDurationRequired
+        )
     }
 
     /**

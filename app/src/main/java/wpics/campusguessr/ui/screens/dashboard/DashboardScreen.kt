@@ -48,7 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -93,7 +92,7 @@ import com.google.maps.android.compose.streetview.StreetView
 import com.google.maps.android.compose.streetview.rememberStreetViewCameraPositionState
 import wpics.campusguessr.config.GameConfig
 import wpics.campusguessr.data.local.SubmissionType
-import wpics.campusguessr.sensor.CampusTrackingService
+import android.os.Build
 import wpics.campusguessr.sensor.MotionState
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -121,43 +120,37 @@ fun DashboardScreen(
     var nearbyRadiusMeters by rememberSaveable { mutableIntStateOf(300) }
 
     val hasNotificationPermission: () -> Boolean = {
-        ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.POST_NOTIFICATIONS
-        ) == PackageManager.PERMISSION_GRANTED
-    }
-
-    val startServiceForRound: (Int) -> Unit = { roundNum ->
-        if (hasNotificationPermission()) {
-            val intent = Intent(context, CampusTrackingService::class.java).apply {
-                action = CampusTrackingService.ACTION_START
-                putExtra(CampusTrackingService.EXTRA_ROUND_TEXT, "Round $roundNum / ${GameConfig.ROUNDS_PER_GAME}")
-            }
-            ContextCompat.startForegroundService(context, intent)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            true
         }
     }
 
-    val stopService: () -> Unit = {
-        val intent = Intent(context, CampusTrackingService::class.java).apply {
-            action = CampusTrackingService.ACTION_STOP
+    val requiredPermissions: () -> Array<String> = {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION,
+                Manifest.permission.POST_NOTIFICATIONS
+            )
+        } else {
+            arrayOf(
+                Manifest.permission.ACCESS_FINE_LOCATION,
+                Manifest.permission.ACCESS_COARSE_LOCATION
+            )
         }
-        context.startService(intent)
     }
 
-    val launchSelectedGame: (Boolean) -> Unit = { startTrackingService ->
+    val launchSelectedGame: () -> Unit = {
         if (selectedMode == GameMode.CAMPUS) {
             viewModel.startNewGame()
-            if (startTrackingService) {
-                startServiceForRound(1)
-            }
         } else {
             viewModel.startNearbyGame(
-                maxRadiusMeters = nearbyRadiusMeters.toDouble(),
-                onStarted = {
-                    if (startTrackingService) {
-                        startServiceForRound(1)
-                    }
-                }
+                maxRadiusMeters = nearbyRadiusMeters.toDouble()
             )
         }
     }
@@ -167,7 +160,8 @@ fun DashboardScreen(
     ) { permissions ->
         val fineGranted = permissions[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
                 viewModel.hasFineLocationPermission()
-        val notifGranted = permissions[Manifest.permission.POST_NOTIFICATIONS] == true ||
+        val notifGranted = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) ||
+                permissions[Manifest.permission.POST_NOTIFICATIONS] == true ||
                 hasNotificationPermission()
 
         if (fineGranted) {
@@ -177,7 +171,7 @@ fun DashboardScreen(
             } else {
                 notificationsDenied = false
             }
-            launchSelectedGame(notifGranted)
+            launchSelectedGame()
         } else if (
             activity != null &&
             ActivityCompat.shouldShowRequestPermissionRationale(
@@ -193,20 +187,7 @@ fun DashboardScreen(
 
     LaunchedEffect(repromptCount) {
         if (repromptCount > 0) {
-            permissionLauncher.launch(
-                arrayOf(
-                    Manifest.permission.ACCESS_FINE_LOCATION,
-                    Manifest.permission.ACCESS_COARSE_LOCATION,
-                    Manifest.permission.POST_NOTIFICATIONS
-                )
-            )
-        }
-    }
-
-    DisposableEffect(Unit) {
-        viewModel.startSensors()
-        onDispose {
-            viewModel.stopSensors()
+            permissionLauncher.launch(requiredPermissions())
         }
     }
 
@@ -319,7 +300,7 @@ fun DashboardScreen(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState()),
+                        ,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(
@@ -375,7 +356,6 @@ fun DashboardScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
                     .padding(vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -395,16 +375,12 @@ fun DashboardScreen(
                                 if (fineOk && (notifOk || notificationsDenied)) {
                                     if (!notifOk) {
                                         showNotifWarningDialog = true
+                                    } else {
+                                        notificationsDenied = false
                                     }
-                                    launchSelectedGame(notifOk)
+                                    launchSelectedGame()
                                 } else {
-                                    permissionLauncher.launch(
-                                        arrayOf(
-                                            Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION,
-                                            Manifest.permission.POST_NOTIFICATIONS
-                                        )
-                                    )
+                                    permissionLauncher.launch(requiredPermissions())
                                 }
                             }
                         )
@@ -513,12 +489,6 @@ fun DashboardScreen(
                                 isLandscape = isLandscape,
                                 modifier = Modifier.padding(horizontal = 16.dp),
                                 onNextClick = {
-                                    if (isFinalRound) {
-                                        stopService()
-                                        viewModel.stopLocationTracking()
-                                    } else {
-                                        startServiceForRound(gameState.currentRoundIndex + 2)
-                                    }
                                     viewModel.advanceRound()
                                 }
                             )
@@ -531,7 +501,7 @@ fun DashboardScreen(
                             isLandscape = isLandscape,
                             modifier = Modifier.padding(horizontal = 16.dp),
                             onPlayAgainClick = {
-                                launchSelectedGame(hasNotificationPermission())
+                                launchSelectedGame()
                             },
                             onChangeModeClick = {
                                 viewModel.returnToMenu()
@@ -976,7 +946,7 @@ private fun RoundResultCard(
             Polyline(
                 points = listOf(guessLatLng, targetLatLng),
                 color = MaterialTheme.colorScheme.primary,
-                width = 8f
+                width = 7f
             )
         }
     }
