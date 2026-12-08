@@ -1,3 +1,4 @@
+// David Peterson + Thanh Ho
 package wpics.campusguessr.sensor
 
 // Accelerometer (configurable stillness), Gyroscope (pan offset), Compass (azimuth)

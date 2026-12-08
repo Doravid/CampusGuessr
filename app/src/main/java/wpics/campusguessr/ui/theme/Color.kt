@@ -1,3 +1,4 @@
+// David Peterson + Thanh Ho
 package wpics.campusguessr.ui.theme
 import androidx.compose.ui.graphics.Color
 

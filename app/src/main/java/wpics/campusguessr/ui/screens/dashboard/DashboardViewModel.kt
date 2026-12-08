@@ -1,3 +1,4 @@
+// David Peterson + Thanh Ho
 package wpics.campusguessr.ui.screens.dashboard
 
 import androidx.lifecycle.ViewModel

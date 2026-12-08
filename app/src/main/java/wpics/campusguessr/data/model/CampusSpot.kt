@@ -1,3 +1,4 @@
+// David Peterson + Thanh Ho
 package wpics.campusguessr.data.model
 
 import androidx.annotation.DrawableRes
